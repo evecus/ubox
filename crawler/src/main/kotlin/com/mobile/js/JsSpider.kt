@@ -297,7 +297,7 @@ class JsSpider(rawKey: String, val api: String, val dex: Class<*>?) : Spider() {
         globalObject.set("local", localObj)
         localObj.bind(local())
         val net = JSRuntime.getAsOpen("js/lib/net.js")
-        if (net.isNotEmpty()) globalObject.getContext().evaluate(net)
+        if (net.isNotEmpty()) globalObject.context.evaluate(net)
         preloadTemplate()
     }
 
