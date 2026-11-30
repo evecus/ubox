@@ -89,6 +89,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        // error_prone_annotations 与 jspecify 均携带该文件, 重复会导致 mergeJavaRes 失败
+        resources {
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
 }
 
 dependencies {
