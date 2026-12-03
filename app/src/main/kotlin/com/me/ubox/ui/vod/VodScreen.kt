@@ -230,10 +230,14 @@ fun VodScreen(
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    // 返回键 (TV): 控制层可见 -> 先收控制层 (全屏/非全屏都生效); 再按 -> 回小屏/退出.
+    // 返回键 (TV): 一个 BackHandler 内部按优先级分支. 注意不能拆成两个 BackHandler ——
+    // OnBackPressedDispatcher 对"同时启用"的回调按"后添加的先执行"分发, 拆开会导致
+    // 全屏+控制层同时可见时"退全屏"抢在"收控制层"之前执行, 控制层永远收不起来.
+    // 优先级: 收控制层 > 退全屏; 两者都不满足时本 handler 不启用, 返回键交给外层 (退出详情页).
     // 手机 / 平板的返回键由触摸端自己处理 (锁屏提示 / 退出全屏).
-    BackHandler(enabled = remote && ui.overlay) { ui.hideOverlay() }
-    BackHandler(enabled = remote && ui.fullscreen) { ui.fullscreen = false }
+    BackHandler(enabled = remote && (ui.overlay || ui.fullscreen)) {
+        if (ui.overlay) ui.hideOverlay() else ui.fullscreen = false
+    }
 
     if (remote) {
         if (ui.fullscreen) {

@@ -780,7 +780,17 @@ private fun TvLiveLayout(
             .focusRequester(rootFocus)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (tvPanel) return@onPreviewKeyEvent false
+                if (tvPanel) {
+                    // 返回键: 面板打开时在按键层直接消费并收起面板, 不依赖
+                    // OnBackPressedDispatcher 的回调分发顺序 (点播页曾因多个
+                    // BackHandler 顺序问题导致控制层收不起来, 这里从源头规避).
+                    // BackHandler(enabled = tvPanel) 仍保留, 作为焦点不在本布局时的兜底.
+                    if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK) {
+                        if (event.type == KeyEventType.KeyUp) vm.hideTvPanel()
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
