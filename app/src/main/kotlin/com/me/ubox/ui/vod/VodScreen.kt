@@ -230,9 +230,9 @@ fun VodScreen(
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    // 返回键 (TV 全屏): 控制层可见 -> 先收控制层; 再按 -> 回小屏.
+    // 返回键 (TV): 控制层可见 -> 先收控制层 (全屏/非全屏都生效); 再按 -> 回小屏/退出.
     // 手机 / 平板的返回键由触摸端自己处理 (锁屏提示 / 退出全屏).
-    BackHandler(enabled = remote && ui.fullscreen && ui.overlay) { ui.hideOverlay() }
+    BackHandler(enabled = remote && ui.overlay) { ui.hideOverlay() }
     BackHandler(enabled = remote && ui.fullscreen) { ui.fullscreen = false }
 
     if (remote) {

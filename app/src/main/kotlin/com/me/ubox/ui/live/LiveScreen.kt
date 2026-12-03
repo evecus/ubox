@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import com.me.ubox.TvMode
 import com.me.ubox.data.live.LiveChannelGroup
@@ -112,8 +113,6 @@ fun LiveScreen(
     val videoMounted by vm.videoMounted.collectAsStateWithLifecycle()
     val tvPanel by vm.tvPanel.collectAsStateWithLifecycle()
     val fullscreen by vm.fullscreen.collectAsStateWithLifecycle()
-    val badgeVisible by vm.badgeVisible.collectAsStateWithLifecycle()
-    val badgeName by vm.badgeName.collectAsStateWithLifecycle()
     val videoAspectRatio by vm.videoAspectRatio.collectAsStateWithLifecycle()
     val scaleType by vm.scaleType.collectAsStateWithLifecycle()
 
@@ -167,8 +166,6 @@ fun LiveScreen(
             currentChannel = currentChannel,
             videoMounted = videoMounted,
             tvPanel = tvPanel,
-            badgeVisible = badgeVisible,
-            badgeName = badgeName,
             videoAspectRatio = videoAspectRatio,
             scaleType = scaleType,
             onPasswordNeeded = { showPasswordDialog = it },
@@ -185,8 +182,6 @@ fun LiveScreen(
             currentChannel = currentChannel,
             videoMounted = videoMounted,
             fullscreen = fullscreen,
-            badgeVisible = badgeVisible,
-            badgeName = badgeName,
             videoAspectRatio = videoAspectRatio,
             scaleType = scaleType,
             onPasswordNeeded = { showPasswordDialog = it },
@@ -203,8 +198,6 @@ fun LiveScreen(
             currentChannel = currentChannel,
             videoMounted = videoMounted,
             fullscreen = fullscreen,
-            badgeVisible = badgeVisible,
-            badgeName = badgeName,
             videoAspectRatio = videoAspectRatio,
             scaleType = scaleType,
             onPasswordNeeded = { showPasswordDialog = it },
@@ -260,8 +253,6 @@ private fun LiveVideo(
     videoMounted: Boolean,
     videoAspectRatio: Float,
     scaleType: Int,
-    badgeVisible: Boolean,
-    badgeName: String,
     tv: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -297,11 +288,7 @@ private fun LiveVideo(
                 modifier = Modifier.align(Alignment.Center).size(if (tv) 50.dp else 36.dp),
             )
         }
-        if (badgeVisible) {
-            Box(modifier = Modifier.align(Alignment.TopEnd).padding(if (tv) 10.dp else 6.dp)) {
-                Badge(text = badgeName, bg = LiveColors.BadgeBg, tv = tv)
-            }
-        }
+        // 右上角频道名称角标已移除 (需求: 右上角永远不显示频道名称).
     }
 }
 
@@ -519,8 +506,6 @@ private fun PhoneLiveLayout(
     currentChannel: LiveChannelItem?,
     videoMounted: Boolean,
     fullscreen: Boolean,
-    badgeVisible: Boolean,
-    badgeName: String,
     videoAspectRatio: Float,
     scaleType: Int,
     onPasswordNeeded: (Int) -> Unit,
@@ -531,8 +516,6 @@ private fun PhoneLiveLayout(
                 vm = vm,
                 videoMounted = videoMounted,
                 fullscreen = fullscreen,
-                badgeVisible = badgeVisible,
-                badgeName = badgeName,
                 videoAspectRatio = videoAspectRatio,
                 scaleType = scaleType,
                 tablet = false,
@@ -572,8 +555,6 @@ private fun TabletLiveLayout(
     currentChannel: LiveChannelItem?,
     videoMounted: Boolean,
     fullscreen: Boolean,
-    badgeVisible: Boolean,
-    badgeName: String,
     videoAspectRatio: Float,
     scaleType: Int,
     onPasswordNeeded: (Int) -> Unit,
@@ -584,8 +565,6 @@ private fun TabletLiveLayout(
                 vm = vm,
                 videoMounted = videoMounted,
                 fullscreen = fullscreen,
-                badgeVisible = badgeVisible,
-                badgeName = badgeName,
                 videoAspectRatio = videoAspectRatio,
                 scaleType = scaleType,
                 tablet = true,
@@ -623,8 +602,6 @@ private fun BoxScope.TouchPlayerArea(
     vm: LiveViewModel,
     videoMounted: Boolean,
     fullscreen: Boolean,
-    badgeVisible: Boolean,
-    badgeName: String,
     videoAspectRatio: Float,
     scaleType: Int,
     tablet: Boolean,
@@ -637,8 +614,6 @@ private fun BoxScope.TouchPlayerArea(
         videoMounted = videoMounted,
         videoAspectRatio = videoAspectRatio,
         scaleType = scaleType,
-        badgeVisible = badgeVisible,
-        badgeName = badgeName,
         tv = false,
         modifier = Modifier.fillMaxSize(),
     )
@@ -769,8 +744,6 @@ private fun TvLiveLayout(
     currentChannel: LiveChannelItem?,
     videoMounted: Boolean,
     tvPanel: Boolean,
-    badgeVisible: Boolean,
-    badgeName: String,
     videoAspectRatio: Float,
     scaleType: Int,
     onPasswordNeeded: (Int) -> Unit,
@@ -778,6 +751,14 @@ private fun TvLiveLayout(
     val loading by vm.loading.collectAsStateWithLifecycle()
     val noSource by vm.noSource.collectAsStateWithLifecycle()
     val rootFocus = remember { FocusRequester() }
+    // 频道面板 3 秒无操作自动收起; 面板内任何按键都重置计时 (onPoke), 避免翻列表翻到一半被收走.
+    var panelTick by remember { mutableStateOf(0) }
+    LaunchedEffect(tvPanel, panelTick) {
+        if (tvPanel) {
+            delay(3000)
+            vm.hideTvPanel()
+        }
+    }
     // 面板收起后把焦点还给画面 (面板里的焦点节点已随面板移除).
     LaunchedEffect(tvPanel) {
         if (!tvPanel) {
@@ -831,8 +812,6 @@ private fun TvLiveLayout(
             videoMounted = videoMounted,
             videoAspectRatio = videoAspectRatio,
             scaleType = scaleType,
-            badgeVisible = badgeVisible,
-            badgeName = badgeName,
             tv = true,
             modifier = Modifier.fillMaxSize(),
         )
@@ -846,6 +825,7 @@ private fun TvLiveLayout(
                 selectedChannelIndex = selectedChannelIndex,
                 currentChannel = currentChannel,
                 onPasswordNeeded = onPasswordNeeded,
+                onPoke = { panelTick++ },
             )
         }
     }
@@ -871,6 +851,7 @@ private fun BoxScope.TvChannelPanel(
     selectedChannelIndex: Int,
     currentChannel: LiveChannelItem?,
     onPasswordNeeded: (Int) -> Unit,
+    onPoke: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -878,6 +859,11 @@ private fun BoxScope.TvChannelPanel(
             .fillMaxHeight()
             .width(TV_PANEL_WIDTH)
             .background(Color(0xE6101418))
+            // 面板内任何按键都重置自动收起计时 (preview 阶段拦截, 不影响子节点处理).
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) onPoke()
+                false
+            }
             .clickableNoRipple { },
     ) {
         // 1) 分组列

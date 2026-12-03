@@ -307,7 +307,9 @@ private fun HomeTopBar(
             }
         } else {
             // 手机: 搜索入口从占宽假输入框改为图标 (与 收藏/历史/直播 同排).
-            // 原输入框 weight(1f) 会被长站源名挤压变形, 改图标后布局恒定.
+            // 原输入框 weight(1f) 会被长站源名挤压变形, 改图标后布局恒定;
+            // 图标整体靠右对齐 (站源名在左侧).
+            Spacer(Modifier.weight(1f))
             Icon(imageVector = Icons.Filled.Search, contentDescription = "搜索", modifier = Modifier.clickable(onClick = onSearchClick).padding(8.dp))
             Icon(imageVector = Icons.Outlined.StarBorder, contentDescription = "收藏", modifier = Modifier.clickable(onClick = onFavoritesClick).padding(8.dp))
             Icon(imageVector = Icons.Filled.History, contentDescription = "历史", modifier = Modifier.clickable(onClick = onHistoryClick).padding(8.dp))
