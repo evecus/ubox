@@ -470,6 +470,7 @@ fun TvButton(
     fillWidth: Boolean = false,
 ) {
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
+    val remote by TvMode.isRemote.collectAsStateWithLifecycle()
     val layout: @Composable (Boolean, Boolean) -> Unit = { focusedState, selectedOnly ->
         val bgBrush = when {
             focusedState -> Brush.horizontalGradient(
@@ -510,7 +511,11 @@ fun TvButton(
             }
         }
     }
-    if (!tv) {
+    if (!tv || !remote) {
+        // 非遥控器交互 (手机/平板) 一律走普通 clickable.
+        // 注意: 平板是 TV 布局 + 触摸, 不能走 tv-material Surface —— 其内部
+        // tvClickable 只处理 OK 键/焦点/无障碍语义, 没有触摸点击处理, 触摸无效
+        // (首页顶部 搜索/收藏/历史/直播 在平板上点不了即此原因).
         val enabled = onTap != null
         Box(
             modifier = modifier

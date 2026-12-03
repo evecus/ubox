@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -286,35 +287,10 @@ private fun HomeTopBar(
             BarChip(label = siteName, icon = Icons.Filled.ArrowDropDown, tv = tv)
         }
         Spacer(Modifier.width(6.dp))
-        if (!tv) {
-            TvFocusable(radius = 18.dp, onTap = onSearchClick, modifier = Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .height(if (tv) 52.dp else 36.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = androidx.compose.ui.graphics.Color.Gray,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "搜索影视...",
-                            color = androidx.compose.ui.graphics.Color.Gray,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = (if (tv) 17 else 12).sp),
-                        )
-                    }
-                }
-            }
-        }
+        // 站源名与右侧按钮之间留白: 站源名已被 BarChip 限宽, 不会挤压右侧入口.
         if (tv) {
-            // TV: 搜索入口是独立的"搜索"按钮 (与 收藏/历史 同排), 不再是占满整行的假输入框.
             Spacer(Modifier.weight(1f))
+            // TV: 搜索入口是独立的"搜索"按钮 (与 收藏/历史 同排), 不再是占满整行的假输入框.
             TvButton(label = "搜索", icon = Icons.Filled.Search, height = 52.dp, onTap = onSearchClick)
             Spacer(Modifier.width(6.dp))
             // 对照 Flutter: 收藏按钮图标是 star_border (描边星), 不是实心星.
@@ -330,6 +306,9 @@ private fun HomeTopBar(
                 TvButton(label = "设置", icon = Icons.Filled.Settings, height = 52.dp, onTap = onOpenSettings)
             }
         } else {
+            // 手机: 搜索入口从占宽假输入框改为图标 (与 收藏/历史/直播 同排).
+            // 原输入框 weight(1f) 会被长站源名挤压变形, 改图标后布局恒定.
+            Icon(imageVector = Icons.Filled.Search, contentDescription = "搜索", modifier = Modifier.clickable(onClick = onSearchClick).padding(8.dp))
             Icon(imageVector = Icons.Outlined.StarBorder, contentDescription = "收藏", modifier = Modifier.clickable(onClick = onFavoritesClick).padding(8.dp))
             Icon(imageVector = Icons.Filled.History, contentDescription = "历史", modifier = Modifier.clickable(onClick = onHistoryClick).padding(8.dp))
             Icon(imageVector = Icons.Filled.LiveTv, contentDescription = "直播", modifier = Modifier.clickable(onClick = onLiveClick).padding(8.dp))
@@ -355,8 +334,10 @@ private fun BarChip(label: String, icon: androidx.compose.ui.graphics.vector.Ima
                     fontSize = (if (tv) 17 else 13).sp,
                     fontWeight = FontWeight.W600,
                 ),
+                // 限宽: 超长站源名省略号截断, 避免顶栏被撑变形/挤压其他入口.
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = if (tv) 200.dp else 96.dp),
             )
             Icon(
                 imageVector = icon,
