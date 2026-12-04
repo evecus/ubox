@@ -699,13 +699,16 @@ private fun NovaChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 剧集格 (对照 NovaTV item_series / shape_source_series_focus). */
+/** 剧集格 (对照 NovaTV item_series / shape_source_series_focus).
+ * 卡片填满整个网格单元 (LazyGrid 的单元宽是紧约束): 背景撑满单元,
+ * 焦点框 (画在 TvFocusable 节点外沿) 与卡片完全重合, 不再出现大量黑底.
+ */
 @Composable
 private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     TvFocusable(
         onTap = onClick,
-        modifier = Modifier.height(52.dp),
+        modifier = Modifier.fillMaxWidth().height(64.dp),
         radius = 8.dp,
         borderColor = Color.White,
         showBorder = true,
@@ -713,12 +716,12 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
     ) {
         Box(
             modifier = Modifier
-                .fillMaxHeight()
+                .fillMaxSize()
                 .background(if (selected) com.me.ubox.ui.player.AccentBlue else Color(0x6C3D3D3D), RoundedCornerShape(8.dp))
                 .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(name, color = Color.White, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

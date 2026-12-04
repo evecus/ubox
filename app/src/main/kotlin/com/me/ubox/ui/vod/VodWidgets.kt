@@ -96,7 +96,8 @@ internal fun EpisodeFlow(
     onSelect: (Int) -> Unit,
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // 每行居中对齐: 最后一行不满时也居中, 不再靠左.
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         eps.forEachIndexed { i, name ->
