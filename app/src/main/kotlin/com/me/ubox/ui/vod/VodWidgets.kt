@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,13 +40,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.me.ubox.data.JsonUtil
-import com.me.ubox.ui.components.NetworkImage
 import com.me.ubox.ui.player.AccentBlue
 import com.me.ubox.ui.player.PlayerOptions
 import com.me.ubox.ui.player.PlayerSeekBar
@@ -135,8 +131,8 @@ internal fun EpisodeFlow(
 
 /**
  * 影视信息卡 (对照 NovaBox 详情页 topLayout):
- * 封面 + 片名 + 站点/年份/地区/类型 + 备注 + 收藏/换源 + 演员/导演/简介.
- * [compact] = 平板右栏 (窄): 封面放上方, 简介只留 3 行.
+ * 片名 + 站点/年份/地区/类型 + 备注 + 收藏/换源 + 演员/导演/简介.
+ * [compact] = 平板右栏 (窄): 简介只留 3 行.
  */
 @Composable
 internal fun VodInfoCard(
@@ -148,20 +144,8 @@ internal fun VodInfoCard(
     onToggleFav: () -> Unit,
     onSwitchMenu: () -> Unit,
 ) {
-    val pic = vm.cover
     Column(modifier = Modifier.fillMaxWidth()) {
         if (compact) {
-            if (pic.isNotEmpty()) {
-                NetworkImage(
-                    url = pic,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(8.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
             Text(
                 text = vm.title,
                 color = Color.White,
@@ -171,40 +155,20 @@ internal fun VodInfoCard(
                 overflow = TextOverflow.Ellipsis,
             )
         } else {
-            Row {
-                if (pic.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .width(100.dp)
-                            .aspectRatio(3f / 4f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    ) {
-                        NetworkImage(
-                            url = pic,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = vm.title,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    MetaLine("备注", JsonUtil.optStringOrNull(vod, "vod_remarks").orEmpty())
-                    MetaLine("年份", JsonUtil.optStringOrNull(vod, "vod_year").orEmpty())
-                    MetaLine("地区", JsonUtil.optStringOrNull(vod, "vod_area").orEmpty())
-                    MetaLine("类型", JsonUtil.optStringOrNull(vod, "vod_type").orEmpty())
-                    MetaLine("来源", vm.siteName)
-                }
-            }
+            Text(
+                text = vm.title,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            MetaLine("备注", JsonUtil.optStringOrNull(vod, "vod_remarks").orEmpty())
+            MetaLine("年份", JsonUtil.optStringOrNull(vod, "vod_year").orEmpty())
+            MetaLine("地区", JsonUtil.optStringOrNull(vod, "vod_area").orEmpty())
+            MetaLine("类型", JsonUtil.optStringOrNull(vod, "vod_type").orEmpty())
+            MetaLine("来源", vm.siteName)
         }
         Spacer(Modifier.height(8.dp))
         ActionRow(

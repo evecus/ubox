@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,7 +95,7 @@ import kotlin.system.exitProcess
 
 /**
  * 设置页 (对照 Flutter 版 settings_page.dart):
- * 配置导入/线路切换, 直播源, 首页数据, TV 模式, 弹幕, 引擎信息/清理.
+ * 点播/直播配置入口 (点条目弹窗内编辑), 首页数据, TV 模式, 弹幕, 引擎信息/清理.
  */
 @Composable
 fun SettingsScreen() {
@@ -104,7 +104,6 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    val configUrl by ConfigStore.loaded.collectAsStateWithLifecycle()
     val loaded = ConfigStore.loaded.value
     val lines by remember {
         mutableStateOf(ConfigStore.loadLines())
@@ -116,13 +115,13 @@ fun SettingsScreen() {
 
     var urlInput by remember { mutableStateOf(ConfigStore.loadUrl()) }
     var liveUrlInput by remember { mutableStateOf(LiveStore.liveUrl.value) }
+    // 点播/直播配置弹窗
+    var showVodDialog by remember { mutableStateOf(false) }
+    var showLiveDialog by remember { mutableStateOf(false) }
     // 历史弹窗: null = 关闭, 否则为 UrlHistory.KIND_*
     var historyKind by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("") }
-    var statusIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf("") }
-    var liveStatus by remember { mutableStateOf("") }
     var showHomeRecPicker by remember { mutableStateOf(false) }
     var showSiteFilter by remember { mutableStateOf(false) }
     val cacheOn by ConfigCache.enabled.collectAsStateWithLifecycle()
@@ -136,9 +135,8 @@ fun SettingsScreen() {
     var showEngineLog by remember { mutableStateOf(false) }
     var engineLogText by remember { mutableStateOf("") }
 
-    fun say(msg: String, error: Boolean = false) {
-        status = msg
-        statusIsError = error
+    fun say(msg: String) {
+        AppSnackbar.show(msg)
     }
 
     suspend fun applyConfigInput(input: String, keepLines: Boolean): Boolean {
@@ -152,7 +150,6 @@ fun SettingsScreen() {
             return false
         }
         busy = true
-        statusIsError = false
         say("应用配置中...")
         val oldUrl = ConfigStore.loadUrl()
         val (ok, msg) = ConfigStore.applyInput(
@@ -160,7 +157,7 @@ fun SettingsScreen() {
             keepLines = if (keepLines) ConfigStore.loadLines() else emptyList(),
         )
         busy = false
-        say(msg, error = !ok)
+        say(msg)
         if (ok) com.me.ubox.data.UrlHistory.record(com.me.ubox.data.UrlHistory.KIND_CONFIG, text)
         // 配置 URL 实际变化才重启 (对照原版 !oldApi.equals(url) 判断, 相同配置
         // 重复应用不重启): 只刷 StateFlow 的话, 返回栈里的详情/播放页与各 VM
@@ -186,7 +183,6 @@ fun SettingsScreen() {
      */
     suspend fun updateCache() {
         busy = true
-        statusIsError = false
         say("更新缓存中...")
         val parts = mutableListOf<String>()
         var allOk = true
@@ -211,18 +207,30 @@ fun SettingsScreen() {
         }
         busy = false
         if (parts.isEmpty()) {
-            say("没有可更新的内容, 请先导入配置或保存直播源", error = true)
+            say("没有可更新的内容, 请先导入配置或保存直播源")
             return
         }
-        say(parts.joinToString("\n"), error = !allOk)
+        say(parts.joinToString("\n"))
         if (configChanged) restartAppAfterConfigChanged(context, scope)
+    }
+
+    fun saveLiveUrl() {
+        // 保存前 trim (对照 Flutter _saveLiveUrl: _liveUrlCtrl.text.trim()).
+        val changed = LiveStore.setLiveUrl(liveUrlInput.trim())
+        say(
+            if (changed) {
+                if (liveUrlInput.trim().isEmpty()) "直播源已清除" else "直播源已保存"
+            } else {
+                "直播源无变化"
+            },
+        )
     }
 
     LaunchedEffect(Unit) { refreshEngine() }
 
     // 真 TV 无左侧栏, 且页面里不放"返回首页"按钮 —— 一律用遥控器返回键回首页
-    // (平板走左侧栏, 手机走底部导航). 每次切到设置页把焦点落到第一个输入框
-    // (KeepAliveStack 的隐藏页不抢焦点; 输入框是只读态, 聚焦不会弹输入法).
+    // (平板走左侧栏, 手机走底部导航). 每次切到设置页把焦点落到第一个设置项
+    // (KeepAliveStack 的隐藏页不抢焦点).
     val shellTab by AppShell.tabIndex.collectAsStateWithLifecycle()
     val firstItemRequester = remember { FocusRequester() }
     LaunchedEffect(shellTab) {
@@ -240,14 +248,11 @@ fun SettingsScreen() {
         }
     }
 
-    // 遥控器输入框: 聚焦不弹输入法, 按确认键才弹 (见 Modifier.tvConfirmKeyboard).
-    val urlInputState = rememberTvInputState()
-    val liveUrlInputState = rememberTvInputState()
-    val keyboard = LocalSoftwareKeyboardController.current
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
-        showDecoderPicker || showDanmuSetting || showDanmuApi || showEngineLog
+        showDecoderPicker || showDanmuSetting || showDanmuApi || showEngineLog ||
+        showVodDialog || showLiveDialog || historyKind != null
 
-    // TV 设置页的返回键: 有弹层先收弹层, 有输入法先收输入法, 否则回首页.
+    // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
     // 这里必须是"一个" BackHandler 内部按优先级分支 —— 多个 BackHandler 的生效顺序
     // 取决于注册顺序, 拆开会不可控.
     BackHandler(enabled = remoteMode && shellTab == AppShell.SETTINGS_TAB) {
@@ -260,95 +265,42 @@ fun SettingsScreen() {
                 showDanmuSetting = false
                 showDanmuApi = false
                 showEngineLog = false
-            }
-            urlInputState.editing || liveUrlInputState.editing -> {
-                urlInputState.close()
-                liveUrlInputState.close()
-                keyboard?.hide()
+                showVodDialog = false
+                showLiveDialog = false
+                historyKind = null
             }
             else -> AppShell.selectTab(AppShell.HOME_TAB)
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(all = 12.dp),
-    ) {
-        // ---------------- 配置 ----------------
-        SectionHeader("配置")
+    val divider: @Composable () -> Unit = {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+    }
+
+    // ---------------- 点播 ----------------
+    val vodSection: @Composable () -> Unit = {
+        SectionHeader("点播")
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = urlInput,
-            onValueChange = { urlInput = it },
-            placeholder = { Text("远程配置地址 / 配置 JSON") },
-            singleLine = true,
-            isError = false,
-            trailingIcon = {
-                if (busy) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.width(18.dp).height(18.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Tune,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+        ListItem(
+            headlineContent = { Text("点播配置") },
+            supportingContent = {
+                Text(
+                    urlInput.trim().ifEmpty { "未设置" },
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                // TV: Done = 应用并收起输入法 (回到"聚焦但不弹键盘"态).
-                if (remoteMode) {
-                    urlInputState.close()
-                    keyboard?.hide()
-                }
-                scope.launch { applyConfigInput(urlInput, false) }
-            }),
-            // TV: 聚焦不弹输入法, 确认键才弹.
-            readOnly = remoteMode && !urlInputState.editing,
+            leadingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier
-                .fillMaxWidth()
-                .pageFocusGuard()
-                .focusRequester(firstItemRequester)
-                .then(if (remoteMode) Modifier.tvConfirmKeyboard(urlInputState) else Modifier),
+                .clickableSetting { showVodDialog = true }
+                .focusRequester(firstItemRequester),
         )
-        Spacer(Modifier.height(6.dp))
-        Row {
-            SettingsActionButton(
-                label = "保存配置",
-                filled = true,
-                enabled = !busy,
-                onClick = { scope.launch { applyConfigInput(urlInput, false) } },
-            )
-            Spacer(Modifier.width(8.dp))
-            SettingsActionButton(
-                label = "历史",
-                enabled = !busy,
-                onClick = { historyKind = com.me.ubox.data.UrlHistory.KIND_CONFIG },
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "仅支持单个线路的配置地址 (或配置 JSON), 不支持多线路组合链接; 留空保存 = 清除配置",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        if (status.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = status,
-                color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
         // 线路列表
         val currentLines = loaded?.lines ?: lines
         if (currentLines.isNotEmpty()) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             SectionHeader("线路 (${currentLines.size})")
             for (line in currentLines) {
                 val switchLine: () -> Unit = {
@@ -382,80 +334,34 @@ fun SettingsScreen() {
                 }
             }
         }
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 直播 ----------------
+    // ---------------- 直播 ----------------
+    val liveSection: @Composable () -> Unit = {
         SectionHeader("直播")
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = liveUrlInput,
-            onValueChange = { liveUrlInput = it },
-            placeholder = { Text("直播源地址 (m3u / txt / json)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                // TV: Done = 保存并收起输入法 (回到"聚焦但不弹键盘"态).
-                if (remoteMode) {
-                    liveUrlInputState.close()
-                    keyboard?.hide()
-                }
-                val changed = LiveStore.setLiveUrl(liveUrlInput.trim())
-                liveStatus = if (changed) {
-                    if (liveUrlInput.trim().isEmpty()) "直播源已清除" else "直播源已保存"
-                } else {
-                    "直播源无变化"
-                }
-            }),
-            // TV: 聚焦不弹输入法, 确认键才弹.
-            readOnly = remoteMode && !liveUrlInputState.editing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .pageFocusGuard()
-                .then(if (remoteMode) Modifier.tvConfirmKeyboard(liveUrlInputState) else Modifier),
+        ListItem(
+            headlineContent = { Text("直播源设置") },
+            supportingContent = {
+                Text(
+                    liveUrlInput.trim().ifEmpty { "未设置" },
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.clickableSetting { showLiveDialog = true },
         )
-        Spacer(Modifier.height(6.dp))
-        Row {
-            SettingsActionButton(
-                label = "保存直播源",
-                filled = true,
-                onClick = {
-                    // 保存前 trim (对照 Flutter _saveLiveUrl: _liveUrlCtrl.text.trim()).
-                    val changed = LiveStore.setLiveUrl(liveUrlInput.trim())
-                    liveStatus = if (changed) {
-                        if (liveUrlInput.trim().isEmpty()) "直播源已清除" else "直播源已保存"
-                    } else {
-                        "直播源无变化"
-                    }
-                },
-            )
-            Spacer(Modifier.width(8.dp))
-            SettingsActionButton(
-                label = "历史",
-                onClick = { historyKind = com.me.ubox.data.UrlHistory.KIND_LIVE },
-            )
-        }
-        if (liveStatus.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(liveStatus, style = MaterialTheme.typography.bodySmall)
-        }
-        historyKind?.let { kind ->
-            UrlHistoryDialog(
-                kind = kind,
-                onPick = { v ->
-                    if (kind == com.me.ubox.data.UrlHistory.KIND_CONFIG) urlInput = v else liveUrlInput = v
-                    historyKind = null
-                },
-                onDismiss = { historyKind = null },
-            )
-        }
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 缓存 ----------------
+    // ---------------- 缓存 ----------------
+    val cacheSection: @Composable () -> Unit = {
         SectionHeader("缓存")
         Spacer(Modifier.height(6.dp))
         SwitchRow(
             title = "缓存配置到本地",
-            subtitle = "开启后配置与直播源缓存在本地, 启动不再联网拉取; 默认关闭",
             checked = cacheOn,
             onCheckedChange = { v ->
                 ConfigCache.setEnabled(v)
@@ -484,9 +390,10 @@ fun SettingsScreen() {
                 )
             }
         }
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 首页 ----------------
+    // ---------------- 首页 ----------------
+    val homeSection: @Composable () -> Unit = {
         SectionHeader("首页")
         Spacer(Modifier.height(6.dp))
         // 原版 ModelSettingFragment.llHomeRec: 首页列表数据三选一.
@@ -507,7 +414,7 @@ fun SettingsScreen() {
                 supportingContent = {
                     Text(
                         when {
-                            siteBlacklist.isEmpty() -> "未设置 (使用全部源), 点击添加屏蔽关键词"
+                            siteBlacklist.isEmpty() -> "未设置 (使用全部源)"
                             all.isEmpty() -> "${siteBlacklist.size} 个关键词 (导入配置后生效)"
                             else -> "${siteBlacklist.size} 个关键词, 当前屏蔽 $blocked / ${all.size} 个源"
                         },
@@ -518,50 +425,41 @@ fun SettingsScreen() {
                 modifier = Modifier.clickableSetting { showSiteFilter = true },
             )
         }
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 界面 ----------------
+    // ---------------- 界面 ----------------
+    val uiSection: @Composable () -> Unit = {
         SectionHeader("界面")
         Spacer(Modifier.height(6.dp))
         ListItem(
             headlineContent = { Text("界面模式") },
-            supportingContent = {
-                Text(
-                    when {
-                        remoteMode -> "${TvMode.currentLabel()}: 左侧导航 / 大网格 / 遥控器焦点 / 横屏"
-                        tv -> "${TvMode.currentLabel()}: 左侧导航 / 大网格 / 触摸操作 / 横屏"
-                        else -> "${TvMode.currentLabel()}: 底部导航 / 手机布局"
-                    }
-                )
-            },
+            supportingContent = { Text(TvMode.currentLabel()) },
             leadingContent = { Icon(Icons.Filled.Tv, contentDescription = null) },
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showTvModePicker = true },
         )
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 播放 ----------------
+    // ---------------- 播放 ----------------
+    val playSection: @Composable () -> Unit = {
         SectionHeader("播放")
         Spacer(Modifier.height(6.dp))
         ListItem(
             headlineContent = { Text("解码方式") },
             supportingContent = {
-                Text(
-                    "${com.me.ubox.player.DecoderPrefs.label(decoderMode)}: " +
-                        com.me.ubox.player.DecoderPrefs.detail(decoderMode) +
-                        "\n点播与直播通用; 换集/换源/重进播放页后生效"
-                )
+                Text(com.me.ubox.player.DecoderPrefs.label(decoderMode))
             },
             leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showDecoderPicker = true },
         )
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 弹幕 ----------------
-        // 弹幕区: revision 变化时重读设置 (对照 Flutter ValueListenableBuilder(revision)).
+    // ---------------- 弹幕 ----------------
+    // 弹幕区: revision 变化时重读设置 (对照 Flutter ValueListenableBuilder(revision)).
+    val danmuSection: @Composable () -> Unit = {
         SectionHeader("弹幕")
         Spacer(Modifier.height(6.dp))
         val danmuOpen = remember(danmuRevision) { DanmuSettings.open }
@@ -598,9 +496,10 @@ fun SettingsScreen() {
             checked = danmuRandom,
             onCheckedChange = { v -> DanmuSettings.setRandomColor(v) },
         )
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 引擎 ----------------
+    // ---------------- 引擎 ----------------
+    val engineSection: @Composable () -> Unit = {
         SectionHeader("引擎")
         Spacer(Modifier.height(6.dp))
         Text(
@@ -667,9 +566,10 @@ fun SettingsScreen() {
                 }
             },
         )
+    }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        // ---------------- 关于 ----------------
+    // ---------------- 关于 ----------------
+    val aboutSection: @Composable () -> Unit = {
         SectionHeader("关于")
         Spacer(Modifier.height(6.dp))
         Text(
@@ -680,6 +580,97 @@ fun SettingsScreen() {
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (tv) {
+        // TV: 双列布局 (左 = 点播/直播/缓存/首页, 右 = 界面/播放/弹幕/引擎/关于).
+        Row(modifier = Modifier.fillMaxSize().padding(all = 12.dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                vodSection()
+                divider()
+                liveSection()
+                divider()
+                cacheSection()
+                divider()
+                homeSection()
+                Spacer(Modifier.height(24.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                uiSection()
+                divider()
+                playSection()
+                divider()
+                danmuSection()
+                divider()
+                engineSection()
+                divider()
+                aboutSection()
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(all = 12.dp),
+        ) {
+            vodSection()
+            divider()
+            liveSection()
+            divider()
+            cacheSection()
+            divider()
+            homeSection()
+            divider()
+            uiSection()
+            divider()
+            playSection()
+            divider()
+            danmuSection()
+            divider()
+            engineSection()
+            divider()
+            aboutSection()
+        }
+    }
+
+    if (showVodDialog) {
+        VodConfigDialog(
+            urlInput = urlInput,
+            onUrlInput = { urlInput = it },
+            busy = busy,
+            onSave = { scope.launch { applyConfigInput(urlInput, false) } },
+            onHistory = { historyKind = com.me.ubox.data.UrlHistory.KIND_CONFIG },
+            onDismiss = { showVodDialog = false },
+        )
+    }
+    if (showLiveDialog) {
+        LiveConfigDialog(
+            liveUrlInput = liveUrlInput,
+            onLiveUrlInput = { liveUrlInput = it },
+            onSave = { saveLiveUrl() },
+            onHistory = { historyKind = com.me.ubox.data.UrlHistory.KIND_LIVE },
+            onDismiss = { showLiveDialog = false },
+        )
+    }
+    historyKind?.let { kind ->
+        UrlHistoryDialog(
+            kind = kind,
+            onPick = { v ->
+                if (kind == com.me.ubox.data.UrlHistory.KIND_CONFIG) urlInput = v else liveUrlInput = v
+                historyKind = null
+            },
+            onDismiss = { historyKind = null },
+        )
     }
 
     if (showSiteFilter) {
@@ -758,17 +749,21 @@ fun SettingsScreen() {
     }
 }
 
-/** 开关行 (弹幕开关 / 随机颜色). */
+/** 开关行 (缓存配置 / 弹幕开关 / 随机颜色). */
 @Composable
 private fun SwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     ListItem(
         headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
+        supportingContent = if (subtitle != null) {
+            { Text(subtitle) }
+        } else {
+            null
+        },
         leadingContent = { Icon(Icons.Outlined.Palette, contentDescription = null) },
         trailingContent = {
             Switch(
@@ -779,6 +774,168 @@ private fun SwitchRow(
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.clickableSetting { onCheckedChange(!checked) },
     )
+}
+
+/**
+ * 点播配置弹窗: 输入框 + 保存配置 / 历史 (原来直接铺在设置页里的内容收进弹窗).
+ * TV: 输入框聚焦不弹输入法, 确认键才弹; 按钮走 TvFocusable 焦点描边.
+ */
+@Composable
+private fun VodConfigDialog(
+    urlInput: String,
+    onUrlInput: (String) -> Unit,
+    busy: Boolean,
+    onSave: () -> Unit,
+    onHistory: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val remoteMode by TvMode.isRemote.collectAsStateWithLifecycle()
+    val inputState = rememberTvInputState()
+    val focusRequester = remember { FocusRequester() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("点播配置") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = onUrlInput,
+                    placeholder = { Text("远程配置地址 / 配置 JSON") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (busy) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.width(18.dp).height(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        // TV: Done = 应用并收起输入法 (回到"聚焦但不弹键盘"态).
+                        if (remoteMode) inputState.close()
+                        onSave()
+                    }),
+                    // TV: 聚焦不弹输入法, 确认键才弹.
+                    readOnly = remoteMode && !inputState.editing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pageFocusGuard()
+                        .focusRequester(focusRequester)
+                        .then(if (remoteMode) Modifier.tvConfirmKeyboard(inputState) else Modifier),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    SettingsActionButton(
+                        label = "保存配置",
+                        filled = true,
+                        enabled = !busy,
+                        onClick = onSave,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SettingsActionButton(
+                        label = "历史",
+                        enabled = !busy,
+                        onClick = onHistory,
+                    )
+                }
+            }
+        },
+        confirmButton = { TvDialogButton("关闭", onDismiss) },
+    )
+
+    // TV: 弹窗打开自动把焦点落到输入框 (只读态, 不会弹输入法); 触摸端不自动聚焦.
+    if (remoteMode) {
+        LaunchedEffect(Unit) {
+            repeat(8) {
+                androidx.compose.runtime.withFrameNanos { }
+                val ok = try {
+                    focusRequester.requestFocus()
+                    true
+                } catch (_: IllegalStateException) {
+                    false
+                }
+                if (ok) return@LaunchedEffect
+            }
+        }
+    }
+}
+
+/** 直播源弹窗: 输入框 + 保存直播源 / 历史. */
+@Composable
+private fun LiveConfigDialog(
+    liveUrlInput: String,
+    onLiveUrlInput: (String) -> Unit,
+    onSave: () -> Unit,
+    onHistory: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val remoteMode by TvMode.isRemote.collectAsStateWithLifecycle()
+    val inputState = rememberTvInputState()
+    val focusRequester = remember { FocusRequester() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("直播源") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = liveUrlInput,
+                    onValueChange = onLiveUrlInput,
+                    placeholder = { Text("直播源地址 (m3u / txt / json)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (remoteMode) inputState.close()
+                        onSave()
+                    }),
+                    // TV: 聚焦不弹输入法, 确认键才弹.
+                    readOnly = remoteMode && !inputState.editing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pageFocusGuard()
+                        .focusRequester(focusRequester)
+                        .then(if (remoteMode) Modifier.tvConfirmKeyboard(inputState) else Modifier),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    SettingsActionButton(
+                        label = "保存直播源",
+                        filled = true,
+                        onClick = onSave,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SettingsActionButton(
+                        label = "历史",
+                        onClick = onHistory,
+                    )
+                }
+            }
+        },
+        confirmButton = { TvDialogButton("关闭", onDismiss) },
+    )
+
+    if (remoteMode) {
+        LaunchedEffect(Unit) {
+            repeat(8) {
+                androidx.compose.runtime.withFrameNanos { }
+                val ok = try {
+                    focusRequester.requestFocus()
+                    true
+                } catch (_: IllegalStateException) {
+                    false
+                }
+                if (ok) return@LaunchedEffect
+            }
+        }
+    }
 }
 
 /**
