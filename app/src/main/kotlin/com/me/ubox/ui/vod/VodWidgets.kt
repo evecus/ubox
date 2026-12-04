@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -95,36 +96,40 @@ internal fun EpisodeFlow(
     current: Int,
     onSelect: (Int) -> Unit,
 ) {
-    FlowRow(
-        // 每行居中对齐: 最后一行不满时也居中, 不再靠左.
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        eps.forEachIndexed { i, name ->
-            val selected = i == current
-            Box(
-                modifier = Modifier
-                    .width(96.dp)
-                    .height(44.dp)
-                    .background(
-                        color = if (selected) {
-                            AccentBlue
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                        shape = RoundedCornerShape(8.dp),
+    BoxWithConstraints {
+        // 固定 4 列: 卡片均分行宽, 左右贴边对称, 最后一行居中.
+        val gap = 8.dp
+        val cell = (maxWidth - gap * 3) / 4
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            eps.forEachIndexed { i, name ->
+                val selected = i == current
+                Box(
+                    modifier = Modifier
+                        .width(cell)
+                        .height(44.dp)
+                        .background(
+                            color = if (selected) {
+                                AccentBlue
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .clickable(onClick = { onSelect(i) })
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = name.ifEmpty { "第${i + 1}集" },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 14.sp,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                     )
-                    .clickable(onClick = { onSelect(i) })
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = name.ifEmpty { "第${i + 1}集" },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp,
-                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                )
+                }
             }
         }
     }
