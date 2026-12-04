@@ -179,6 +179,20 @@ fun ImmersiveSystemBarsEffect(immersive: Boolean) {
     }
 }
 
+/**
+ * 播放页屏幕常亮: 进入页面给窗口加 FLAG_KEEP_SCREEN_ON, 离开时清除,
+ * 防止点播/直播播放时系统超时自动息屏 (手机/平板/TV 通用).
+ */
+@Composable
+fun KeepScreenOnEffect() {
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        val window = (view.context.findActivity())?.window
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+}
+
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? =
     when (this) {
         is android.app.Activity -> this

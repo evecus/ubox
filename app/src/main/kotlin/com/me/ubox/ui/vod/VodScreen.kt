@@ -8,7 +8,6 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.KeyEvent
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -79,8 +78,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +90,7 @@ import com.me.ubox.data.PlayUrl
 import com.me.ubox.data.Site
 import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
+import com.me.ubox.ui.components.KeepScreenOnEffect
 import com.me.ubox.ui.components.TvButton
 import com.me.ubox.ui.components.TvDialogButton
 import com.me.ubox.ui.components.TvFocusable
@@ -142,7 +140,6 @@ fun VodScreen(
     val ui = remember { PlayerUiState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val view = LocalView.current
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
     val remote by TvMode.isRemote.collectAsStateWithLifecycle()
     // 平板 = TV 布局 + 触摸交互; 手机 = 手机布局 + 触摸交互.
@@ -223,11 +220,7 @@ fun VodScreen(
 
     // 全屏隐藏系统栏 + 屏幕常亮.
     ImmersiveSystemBarsEffect(immersive = remote || ui.fullscreen)
-    DisposableEffect(Unit) {
-        val window = view.context.findVodActivity()?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
+    KeepScreenOnEffect()
 
     // 返回键 (TV): 一个 BackHandler 内部按优先级分支. 注意不能拆成两个 BackHandler ——
     // OnBackPressedDispatcher 对"同时启用"的回调按"后添加的先执行"分发, 拆开会导致
@@ -844,6 +837,15 @@ private fun FullscreenPlayer(
                 }
                 if (overlay) {
                     if (down) ui.poke()
+                    // 返回键: 在 preview 层直接消费并隐藏控制层. 不拦截的话事件会落到
+                    // 焦点节点, Compose 焦点系统把 BACK 当"焦点逃逸"消费掉 (第一次只
+                    // 清焦点, 第二次才轮到 BackHandler 隐藏) —— 与直播 TV 面板同因.
+                    // 外层 BackHandler(enabled = ui.overlay) 保留, 作为焦点不在本
+                    // 布局时的兜底.
+                    if (k == KeyEvent.KEYCODE_BACK) {
+                        if (up) ui.hideOverlay()
+                        return@onPreviewKeyEvent true
+                    }
                     return@onPreviewKeyEvent false
                 }
                 when (k) {

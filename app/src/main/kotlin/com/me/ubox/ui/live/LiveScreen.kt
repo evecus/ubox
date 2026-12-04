@@ -79,6 +79,7 @@ import com.me.ubox.ui.AppShell
 import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.Badge
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
+import com.me.ubox.ui.components.KeepScreenOnEffect
 import com.me.ubox.ui.components.LiveListItem
 import com.me.ubox.ui.components.TvDialogButton
 import com.me.ubox.ui.components.VideoSurfaceView
@@ -130,6 +131,8 @@ fun LiveScreen(
 
     // 沉浸式系统栏: TV 恒全屏; 手机/平板仅全屏时沉浸式.
     ImmersiveSystemBarsEffect(immersive = remote || fullscreen)
+    // 播放时屏幕常亮, 防止系统超时自动息屏 (三端通用).
+    KeepScreenOnEffect()
     // TV 端直播页整页铺满 (对照 NovaTV LivePlayActivity 的 Activity 全屏).
     DisposableEffect(remote) {
         if (remote) AppShell.setLiveFullscreen(true)
@@ -472,11 +475,14 @@ private fun SourceList(
     scrollToSelected: Boolean = false,
 ) {
     if (currentChannel == null) return
+    // currentChannel 是同一个可变实例, 点击线路/左右键换源/超时自动换源改 sourceIndex
+    // 不会触发 currentChannel 重新发射 -> 用 sourceTick 驱动本列重组, 高亮才跟得上.
+    val sourceTick by vm.sourceTick.collectAsStateWithLifecycle()
     val state = rememberLazyListState(
         initialFirstVisibleItemIndex = maxOf(0, currentChannel.sourceIndex - 3),
     )
     // 面板呼出前用左右键换过源时, 选中源可能落在可视区之外 -> 滚动到选中项.
-    LaunchedEffect(scrollToSelected, currentChannel.channelIndex, currentChannel.sourceIndex) {
+    LaunchedEffect(scrollToSelected, sourceTick, currentChannel.channelIndex) {
         if (scrollToSelected) state.animateScrollToItem(maxOf(0, currentChannel.sourceIndex - 3))
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
@@ -863,6 +869,8 @@ private fun BoxScope.TvChannelPanel(
     onPasswordNeeded: (Int) -> Unit,
     onPoke: () -> Unit = {},
 ) {
+    // 换源 tick: 面板开着时线路标题 "(x/y)" 也要跟着刷新 (currentChannel 实例不变).
+    val sourceTick by vm.sourceTick.collectAsStateWithLifecycle()
     Row(
         modifier = Modifier
             .align(Alignment.CenterStart)
@@ -913,13 +921,15 @@ private fun BoxScope.TvChannelPanel(
         }
         // 3) 线路列 (竖向, 与分组 / 频道两列平行)
         Column(modifier = Modifier.width(TV_SIDE_COLUMN_WIDTH).fillMaxHeight()) {
-            PanelHeader(
+            // 标题按 sourceTick 重算: 面板开着时超时自动换源, "(x/y)" 也要跟上.
+            val header = remember(sourceTick, currentChannel) {
                 if (currentChannel != null && currentChannel.sourceNum > 0) {
                     "线路 (${currentChannel.sourceIndex + 1}/${currentChannel.sourceNum})"
                 } else {
                     "线路"
-                },
-            )
+                }
+            }
+            PanelHeader(header)
             Box(modifier = Modifier.weight(1f)) {
                 SourceList(
                     vm = vm,

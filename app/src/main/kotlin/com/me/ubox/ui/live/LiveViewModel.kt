@@ -56,6 +56,13 @@ class LiveViewModel : ViewModel() {
     private val _currentChannel = MutableStateFlow<LiveChannelItem?>(null)
     val currentChannel: StateFlow<LiveChannelItem?> = _currentChannel.asStateFlow()
 
+    /**
+     * 换源计数器: currentChannel 是同一个可变实例, 改 sourceIndex 不会触发
+     * StateFlow 重新发射, 线路列表的高亮/滚动收不到通知 -> 用这个 tick 驱动刷新.
+     */
+    private val _sourceTick = MutableStateFlow(0)
+    val sourceTick: StateFlow<Int> = _sourceTick.asStateFlow()
+
     private val passwordConfirmed = mutableSetOf<Int>()
     private var changeSourceTimes = 0
     private var needManualPlay = false
@@ -283,6 +290,9 @@ class LiveViewModel : ViewModel() {
     fun playChannel(groupIndex: Int, channelIndex: Int, changeSource: Boolean = false, force: Boolean = false): Boolean {
         val item = channelAt(groupIndex, channelIndex) ?: return false
         if (item.sourceNum == 0) return false
+        // 换源路径: item.sourceIndex 已在外部改过 (点击线路 / pre/nextSource / 超时换源),
+        // 但 currentChannel 引用未变, 必须靠 tick 让线路列表重算高亮.
+        if (changeSource) _sourceTick.value++
         val sameChannel = groupIndex == _playGroupIndex.value && channelIndex == _playChannelIndex.value
         if (!force &&
             !needManualPlay &&
