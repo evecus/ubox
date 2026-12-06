@@ -211,7 +211,7 @@ fun BrowseScreen(
                                             text = remark,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = androidx.compose.ui.graphics.MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         )
                                     }
