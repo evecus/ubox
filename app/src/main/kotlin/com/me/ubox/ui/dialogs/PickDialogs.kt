@@ -153,7 +153,7 @@ fun <T> SinglePickSheet(
                                     Icons.Filled.RadioButtonUnchecked
                                 },
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.7f),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(

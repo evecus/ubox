@@ -98,6 +98,7 @@ import com.me.ubox.TvMode
 import com.me.ubox.data.VodItem
 import com.me.ubox.data.picUrlAndHeaders
 import com.me.ubox.ui.theme.LiveColors
+import com.me.ubox.ui.theme.LocalUboxDarkTheme
 import com.me.ubox.ui.theme.UBoxColors
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -279,6 +280,11 @@ fun TvFocusable(
     // 用公开的 Modifier.shadow + accent spotColor 达到相同的官方焦点光晕效果, API 28+ 生效,
     // 旧版本自动回退黑色阴影). 修饰链恒定, 只切换 elevation 值.
     val glowShape = remember(radius) { RoundedCornerShape(radius) }
+    val dark = LocalUboxDarkTheme.current
+    val focusFill = if (dark) UBoxColors.FocusFill else UBoxColors.FocusFillLight
+    val focusOuter = if (dark) UBoxColors.AccentDeep.copy(alpha = 0.62f) else UBoxColors.AccentDeepLight.copy(alpha = 0.72f)
+    val focusInner = UBoxColors.focusStroke(dark)
+    val glowColor = if (dark) UBoxColors.FocusGlow else UBoxColors.FocusGlowLight
     Box(
         modifier = modifier
             .focusRequester(focusRequester)
@@ -304,14 +310,14 @@ fun TvFocusable(
                 shape = glowShape,
                 clip = false,
                 ambientColor = Color(0x33000000),
-                spotColor = UBoxColors.FocusGlow,
+                spotColor = glowColor,
             )
             .then(
                 if (focused) {
                     Modifier
                         .scale(scale)
                         // 焦点绘制: 淡 accent 底画在内容下, 双描边画在内容上.
-                        .drawWithContent { drawTvFocusContent(radius) }
+                        .drawWithContent { drawTvFocusContent(radius, focusFill, focusOuter, focusInner) }
                 } else {
                     Modifier
                 }
@@ -320,15 +326,23 @@ fun TvFocusable(
 }
 
 /**
- * 焦点绘制: 淡 accent 底画在内容下, 外圈 accent 描边 + 内圈白描边画在内容上.
+ * 焦点绘制: 淡 accent 底画在内容下, 外圈 accent 描边 + 内圈描边画在内容上.
  * [TvFocusable] 与 [tvFocusFrame] 共用, 保证全 App 焦点样式一致.
+ *
+ * 浅色主题下不能沿用"白描边 + 淡蓝底": 白描边在近白背景上几乎不可见, 因此内圈改用
+ * 深色描边, accent 也换成更深的蓝, 外圈光晕降透明度, 保证焦点在亮底上依然清晰.
  */
-private fun ContentDrawScope.drawTvFocusContent(radius: Dp) {
+private fun ContentDrawScope.drawTvFocusContent(
+    radius: Dp,
+    fill: Color,
+    outerStroke: Color,
+    innerStroke: Color,
+) {
     val inset = 1.dp.toPx()
     // 焦点底 (淡 accent): 透明背景条目呈现淡蓝底;
     // 海报等自带不透明背景的条目被其内容覆盖, 只见描边.
     drawRoundRect(
-        color = UBoxColors.FocusFill,
+        color = fill,
         topLeft = Offset(inset, inset),
         size = Size(size.width - inset * 2, size.height - inset * 2),
         cornerRadius = CornerRadius((radius - 1.dp).toPx()),
@@ -336,13 +350,13 @@ private fun ContentDrawScope.drawTvFocusContent(radius: Dp) {
     drawContent()
     // 外圈 accent 半透明描边: 在亮背景上压暗一圈提对比, 且带主题色.
     drawRoundRect(
-        color = UBoxColors.AccentDeep.copy(alpha = 0.62f),
+        color = outerStroke,
         cornerRadius = CornerRadius(radius.toPx()),
         style = Stroke(3.dp.toPx()),
     )
-    // 内圈白描边
+    // 内圈描边: 深色主题白, 浅色主题深灰 (contrast 优先).
     drawRoundRect(
-        color = Color.White,
+        color = innerStroke,
         topLeft = Offset(inset, inset),
         size = Size(size.width - inset * 2, size.height - inset * 2),
         cornerRadius = CornerRadius((radius - 1.dp).toPx()),
@@ -370,6 +384,11 @@ fun Modifier.tvFocusFrame(radius: Dp = 8.dp, focusScale: Float = 1.06f): Modifie
     )
     if (!remote) return this
     val shape = remember(radius) { RoundedCornerShape(radius) }
+    val dark = LocalUboxDarkTheme.current
+    val focusFill = if (dark) UBoxColors.FocusFill else UBoxColors.FocusFillLight
+    val focusOuter = if (dark) UBoxColors.AccentDeep.copy(alpha = 0.62f) else UBoxColors.AccentDeepLight.copy(alpha = 0.72f)
+    val focusInner = UBoxColors.focusStroke(dark)
+    val glowColor = if (dark) UBoxColors.FocusGlow else UBoxColors.FocusGlowLight
     return this
         .onFocusChanged { focused = it.hasFocus }
         .shadow(
@@ -377,14 +396,14 @@ fun Modifier.tvFocusFrame(radius: Dp = 8.dp, focusScale: Float = 1.06f): Modifie
             shape = shape,
             clip = false,
             ambientColor = Color(0x33000000),
-            spotColor = UBoxColors.FocusGlow,
+            spotColor = glowColor,
         )
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
         .drawWithContent {
-            if (focused) drawTvFocusContent(radius) else drawContent()
+            if (focused) drawTvFocusContent(radius, focusFill, focusOuter, focusInner) else drawContent()
         }
 }
 
@@ -485,14 +504,20 @@ fun TvButton(
 ) {
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
     val remote by TvMode.isRemote.collectAsStateWithLifecycle()
+    val dark = LocalUboxDarkTheme.current
     val layout: @Composable (Boolean, Boolean) -> Unit = { focusedState, selectedOnly ->
         val bgBrush = when {
             focusedState -> Brush.horizontalGradient(
-                listOf(UBoxColors.Accent, UBoxColors.AccentDeep),
+                listOf(UBoxColors.accent(dark), UBoxColors.accentDeep(dark)),
             )
-            selectedOnly -> SolidColor(Color.White)
-            else -> SolidColor(Color(0x5C2A3340))
+            // 选中态 = 反色高亮: 深底白底黑字 / 亮底深底白字.
+            selectedOnly -> SolidColor(if (dark) Color.White else MaterialTheme.colorScheme.onSurface)
+            else -> SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
         }
+        val solidInk = if (dark) Color.Black else Color.White
+        val normalInk = if (dark) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+        // 聚焦态底色是 accent 渐变 (两套主题都是深蓝), 文字恒定白色.
+        val primaryInk = Color.White
         Box(
             modifier = Modifier
                 .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
@@ -510,7 +535,7 @@ fun TvButton(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size((fontSize + 6).dp),
-                        tint = if (selectedOnly) Color.Black else Color.White.copy(alpha = if (focusedState) 1f else 0.7f),
+                        tint = if (selectedOnly) solidInk else if (focusedState) primaryInk else normalInk,
                     )
                     Spacer(Modifier.width(6.dp))
                 }
@@ -519,7 +544,7 @@ fun TvButton(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (focusedState || selected) FontWeight.Bold else FontWeight.W500,
-                    color = if (selectedOnly) Color.Black else Color.White,
+                    color = if (selectedOnly) solidInk else primaryInk,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = fontSize.sp),
                 )
             }
@@ -577,16 +602,16 @@ fun TvButton(
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
-            contentColor = Color.White,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             focusedContainerColor = Color.Transparent,
-            focusedContentColor = Color.White,
+            focusedContentColor = MaterialTheme.colorScheme.onSurface,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, Color.White)),
+            focusedBorder = Border(BorderStroke(2.dp, UBoxColors.focusStroke(dark))),
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = UBoxColors.FocusGlow, elevation = 18.dp),
+            focusedGlow = Glow(elevationColor = if (dark) UBoxColors.FocusGlow else UBoxColors.FocusGlowLight, elevation = 18.dp),
         ),
     ) {
         layout(focused, selected && !focused && enabled)
@@ -653,7 +678,7 @@ fun DefaultImagePlaceholder(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.Gray,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(28.dp),
         )
     }

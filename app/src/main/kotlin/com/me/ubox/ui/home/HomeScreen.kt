@@ -130,7 +130,7 @@ fun HomeScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "请到\"设置\"页导入 TVBox 配置",
-                        color = androidx.compose.ui.graphics.Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -207,7 +207,7 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(text = hint, color = androidx.compose.ui.graphics.Color.Gray)
+                        Text(text = hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         // 对照 Flutter: homeRec==2 (观看历史来源) 时无重试按钮, 与 tab 无关.
                         if (HomePrefs.homeRec != 2) {
                             Spacer(Modifier.height(8.dp))
@@ -330,8 +330,8 @@ private fun BarChip(label: String, icon: androidx.compose.ui.graphics.vector.Ima
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = label,
-                // 站源名称固定白色: 平板/TV 外壳没有 Surface, 默认内容色会退化成黑色.
-                color = androidx.compose.ui.graphics.Color.White,
+                // 站源名称跟随主题内容色: 平板/TV 外壳没有 Surface, 默认内容色会退化成黑色.
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = (if (tv) 17 else 13).sp,
                     fontWeight = FontWeight.W600,
@@ -345,7 +345,7 @@ private fun BarChip(label: String, icon: androidx.compose.ui.graphics.vector.Ima
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(if (tv) 22.dp else 18.dp),
-                tint = androidx.compose.ui.graphics.Color.Gray,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

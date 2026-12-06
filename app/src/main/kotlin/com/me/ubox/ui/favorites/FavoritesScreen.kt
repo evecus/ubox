@@ -89,7 +89,7 @@ private fun FavoritesContent(
     }
     if (list.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("暂无收藏", color = Color.Gray)
+            Text("暂无收藏", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
@@ -134,7 +134,7 @@ private fun FavoritesContent(
                                 Icon(
                                     imageVector = Icons.Outlined.Movie,
                                     contentDescription = null,
-                                    tint = Color.Gray,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         } else {
@@ -155,7 +155,7 @@ private fun FavoritesContent(
                         text = item.siteName,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = (if (tv) 14 else 10).sp),
                     )
                 }

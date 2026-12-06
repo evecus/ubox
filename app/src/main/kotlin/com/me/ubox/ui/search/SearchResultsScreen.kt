@@ -312,7 +312,7 @@ private fun SearchResultRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x6C3D3D3D), RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
                 .padding(all = 8.dp),
         ) {
             Box(
@@ -359,7 +359,7 @@ private fun SearchResultRow(
                         text = remark,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

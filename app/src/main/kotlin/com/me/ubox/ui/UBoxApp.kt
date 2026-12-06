@@ -421,6 +421,8 @@ fun MainShell(
     if (!tv) {
         // ---------------- 手机: 底部导航 ----------------
         Scaffold(
+            // 透出 UBoxTheme 的统一渐变背景, 亮/暗主题切换时导航栏与内容区底色一致.
+            containerColor = Color.Transparent,
             bottomBar = {
                 NavigationBar {
                     tabSpecs.forEachIndexed { i, spec ->
@@ -535,15 +537,16 @@ fun TvRail(
     onSelect: (Int) -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    val dark = com.me.ubox.ui.theme.LocalUboxDarkTheme.current
+    val railTop = if (dark) Color(0xFF101823) else Color(0xFFEDF2F8)
+    val railBottom = if (dark) Color(0xFF0B0F15) else Color(0xFFE3EAF3)
+    val railInk = if (dark) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
     Box(
         modifier = Modifier
             .width(112.dp)
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    0f to Color(0xFF101823),
-                    1f to Color(0xFF0B0F15),
-                ),
+                Brush.verticalGradient(0f to railTop, 1f to railBottom),
             ),
     ) {
         Column(
@@ -558,7 +561,7 @@ fun TvRail(
             )
             Text(
                 text = "UBox",
-                color = Color.White.copy(alpha = 0.55f),
+                color = railInk,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
@@ -604,7 +607,7 @@ fun TvRail(
                                     imageVector = if (selected) spec.filledIcon else spec.outlinedIcon,
                                     contentDescription = null,
                                     modifier = Modifier.size(28.dp),
-                                    tint = if (selected) primary else Color.White.copy(alpha = 0.7f),
+                                    tint = if (selected) primary else railInk,
                                 )
                                 Text(
                                     text = spec.label,
@@ -612,7 +615,7 @@ fun TvRail(
                                         fontSize = 15.sp,
                                     ),
                                     fontWeight = if (selected) FontWeight.Bold else null,
-                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else railInk,
                                 )
                             }
                         }

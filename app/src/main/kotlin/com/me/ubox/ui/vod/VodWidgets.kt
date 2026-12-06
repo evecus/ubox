@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.me.ubox.data.JsonUtil
-import com.me.ubox.ui.player.AccentBlue
 import com.me.ubox.ui.player.PlayerOptions
 import com.me.ubox.ui.player.PlayerSeekBar
 import com.me.ubox.ui.player.fmtTime
@@ -56,7 +55,7 @@ import com.me.ubox.ui.player.fmtTime
 @Composable
 internal fun MetaLine(label: String, value: String) {
     if (value.isEmpty()) return
-    Text("$label: $value", color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text("$label: $value", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** 源 (线路) 标签: 选中 = 蓝字 + 蓝色下划线 (对照 NovaBox item_series_flag). */
@@ -70,7 +69,7 @@ internal fun FlagChip(name: String, selected: Boolean, onClick: () -> Unit, inte
     ) {
         Text(
             text = name,
-            color = if (selected) AccentBlue else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontWeight = if (selected) FontWeight.Bold else null,
             fontSize = 15.sp,
             maxLines = 1,
@@ -81,7 +80,7 @@ internal fun FlagChip(name: String, selected: Boolean, onClick: () -> Unit, inte
                 .height(3.dp)
                 .width(28.dp)
                 .background(
-                    if (selected) AccentBlue else Color.Transparent,
+                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     RoundedCornerShape(2.dp),
                 ),
         )
@@ -127,7 +126,7 @@ internal fun EpisodeFlow(
                                 .height(44.dp)
                                 .background(
                                     color = if (selected) {
-                                        AccentBlue
+                                        MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerHighest
                                     },
@@ -171,7 +170,7 @@ internal fun VodInfoCard(
         if (compact) {
             Text(
                 text = vm.title,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
                 maxLines = 2,
@@ -180,7 +179,7 @@ internal fun VodInfoCard(
         } else {
             Text(
                 text = vm.title,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
                 maxLines = 2,
@@ -203,12 +202,12 @@ internal fun VodInfoCard(
         val actor = JsonUtil.optStringOrNull(vod, "vod_actor").orEmpty()
         if (actor.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text("演员: $actor", color = Color.White, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text("演员: $actor", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         val director = JsonUtil.optStringOrNull(vod, "vod_director").orEmpty()
         if (director.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Text("导演: $director", color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("导演: $director", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         val des = JsonUtil.optStringOrNull(vod, "vod_content").orEmpty()
         if (des.isNotEmpty()) {
@@ -218,7 +217,7 @@ internal fun VodInfoCard(
                 fontSize = 13.sp,
                 maxLines = if (compact) 4 else 6,
                 overflow = TextOverflow.Ellipsis,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -263,7 +262,7 @@ private fun OpButton(
             .height(40.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (selected) AccentBlue.copy(alpha = 0.16f)
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                 else MaterialTheme.colorScheme.surfaceContainerHighest,
             )
             .clickable(onClick = onClick)
@@ -274,7 +273,7 @@ private fun OpButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) AccentBlue else MaterialTheme.colorScheme.onSurface,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(6.dp))
@@ -282,7 +281,7 @@ private fun OpButton(
             text = label,
             fontSize = 14.sp,
             maxLines = 1,
-            color = if (selected) AccentBlue else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

@@ -7,6 +7,7 @@ import com.me.ubox.data.Ctx
 import com.me.ubox.data.ConfigCache
 import com.me.ubox.data.HomePrefs
 import com.me.ubox.data.SiteFilter
+import com.me.ubox.data.ThemePrefs
 import com.me.ubox.data.live.LiveStore
 import com.me.ubox.danmaku.DanmuSettings
 import com.whl.quickjs.android.QuickJSLoader
@@ -31,6 +32,7 @@ class UBoxApplication : Application() {
         LocalServer.start()
         // 以下为轻量 SharedPreferences 读取, 同步完成即可.
         TvMode.init()
+        ThemePrefs.load()
         DanmuSettings.load()
         HomePrefs.load()
         SiteFilter.load()

@@ -109,7 +109,7 @@ fun DanmuFullSettingDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text("弹幕设置", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
@@ -213,7 +213,7 @@ fun DanmuFullSettingDialog(onDismiss: () -> Unit) {
 private fun Label(text: String) {
     Text(
         text = text,
-        color = Color.White.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyMedium,
     )
 }
@@ -236,7 +236,7 @@ private fun SettingChip(text: String, selected: Boolean, onTap: () -> Unit) {
         modifier = Modifier
             .height(40.dp)
             .background(
-                color = if (selected) color else Color(0xFF3A3A3A),
+                color = if (selected) color else MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(8.dp),
             )
             .padding(horizontal = 12.dp),
@@ -245,7 +245,7 @@ private fun SettingChip(text: String, selected: Boolean, onTap: () -> Unit) {
         Text(
             text = text,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.clickable(onClick = onTap),
         )
@@ -278,7 +278,7 @@ private fun StepperRow(
             Text(
                 text = valueText,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
@@ -303,7 +303,7 @@ fun DanmuApiDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text("弹幕地址", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -314,7 +314,7 @@ fun DanmuApiDialog(onDismiss: () -> Unit) {
                     placeholder = {
                         Text(
                             text = hint,
-                            color = Color.White.copy(alpha = 0.38f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     },
@@ -328,7 +328,7 @@ fun DanmuApiDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "留空并确定 = 使用默认地址; 支持 {name}/{episode} 占位",
-                    color = Color.White.copy(alpha = 0.54f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -414,7 +414,7 @@ fun DanmuSearchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text("弹幕云搜", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(modifier = Modifier.height(if (tv) 420.dp else 360.dp)) {
@@ -427,7 +427,7 @@ fun DanmuSearchDialog(
                         placeholder = {
                             Text(
                                 "输入片名搜索弹幕",
-                                color = Color.White.copy(alpha = 0.38f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         },
@@ -451,7 +451,7 @@ fun DanmuSearchDialog(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("未查询到匹配弹幕", color = Color.White.copy(alpha = 0.54f))
+                        Text("未查询到匹配弹幕", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     else -> LazyColumn(modifier = Modifier.weight(1f)) {
                         items(results) { r ->
@@ -478,7 +478,7 @@ fun DanmuSearchDialog(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0x6C3D3D3D), RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
                                             .padding(all = 10.dp),
                                     ) {
                                         Text(

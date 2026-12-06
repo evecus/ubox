@@ -527,7 +527,7 @@ private fun SmallLayout(
             Spacer(Modifier.width(20.dp))
             // 右侧: 影视信息 (对照 NovaTV tvName / tvSite / tvYear / tvArea / tvType / tvActor / tvDirector / tvPlayUrl / tvDes).
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                Text(vm.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(vm.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 val metaSub = listOfNotNull(
                     vm.siteName.takeIf { it.isNotEmpty() }?.let { "来源：$it" },
@@ -538,23 +538,23 @@ private fun SmallLayout(
                 )
                 if (metaSub.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        metaSub.forEach { Text(it, color = Color(0xBBFFFFFF), fontSize = 18.sp, maxLines = 1) }
+                        metaSub.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp, maxLines = 1) }
                     }
                     Spacer(Modifier.height(6.dp))
                 }
                 val actor = com.me.ubox.data.JsonUtil.optStringOrNull(vod, "vod_actor").orEmpty()
                 if (actor.isNotEmpty()) {
-                    Text("演员：$actor", color = Color(0xBBFFFFFF), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("演员：$actor", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                 }
                 val director = com.me.ubox.data.JsonUtil.optStringOrNull(vod, "vod_director").orEmpty()
                 if (director.isNotEmpty()) {
-                    Text("导演：$director", color = Color(0xBBFFFFFF), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("导演：$director", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                 }
                 val playUrl = g?.urls?.getOrNull(epIndex).orEmpty()
                 if (playUrl.isNotEmpty()) {
-                    Text("播放地址：$playUrl", color = Color(0xBBFFFFFF), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable {
+                    Text("播放地址：$playUrl", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable {
                         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         cm.setPrimaryClip(android.content.ClipData.newPlainText(null, playUrl))
                         AppSnackbar.show("已复制播放地址")
@@ -562,7 +562,7 @@ private fun SmallLayout(
                     Spacer(Modifier.height(4.dp))
                 }
                 if (des.isNotEmpty()) {
-                    Text("内容简介：$des", color = Color(0xBBFFFFFF), fontSize = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text("内容简介：$des", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.weight(1f))
                 // 四个彩色胶囊按钮 (对照 NovaTV button_detail_play / _quick_search / _sort / _collect).
@@ -608,7 +608,7 @@ private fun SmallLayout(
             }
             detailError.isNotEmpty() -> {
                 Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(detailError, color = Color.White)
+                    Text(detailError, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     // 返回走遥控器返回键, 不在这里放"返回"按钮.
                     TvDialogButton(label = "重试", onClick = onReload)
@@ -637,8 +637,8 @@ private fun SmallLayout(
     if (showDesc) {
         AlertDialog(
             onDismissRequest = { showDesc = false },
-            title = { Text("简介", color = Color.White, fontWeight = FontWeight.Bold) },
-            text = { Text(des.ifEmpty { "暂无简介" }, color = Color.White, fontSize = 15.sp) },
+            title = { Text("简介", fontWeight = FontWeight.Bold) },
+            text = { Text(des.ifEmpty { "暂无简介" }, fontSize = 15.sp) },
             confirmButton = { TvDialogButton(label = "关闭", onClick = { showDesc = false }) },
         )
     }
@@ -691,11 +691,11 @@ private fun NovaChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .background(if (selected) com.me.ubox.ui.player.AccentBlue else Color(0x6C3D3D3D), RoundedCornerShape(18.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(18.dp))
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = Color.White, fontSize = 15.sp, maxLines = 1)
+            Text(label, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1)
         }
     }
 }
@@ -718,11 +718,11 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (selected) com.me.ubox.ui.player.AccentBlue else Color(0x6C3D3D3D), RoundedCornerShape(8.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
                 .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1107,7 +1107,7 @@ private fun EpisodePickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("选集", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("选集", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TvDialogButton(label = "关闭", onClick = onDismiss)
             }
         },
@@ -1149,9 +1149,9 @@ private fun EpisodePickerDialog(
                                     .fillMaxSize()
                                     .background(
                                         color = if (selected) {
-                                            com.me.ubox.ui.player.AccentBlue
+                                            MaterialTheme.colorScheme.primary
                                         } else {
-                                            Color.White.copy(alpha = 0.12f)
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                     )
@@ -1163,7 +1163,7 @@ private fun EpisodePickerDialog(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     fontSize = if (selected) 15.sp else 14.sp,
-                                    color = Color.White,
+                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                             }

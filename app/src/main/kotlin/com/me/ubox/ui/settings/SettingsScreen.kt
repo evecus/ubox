@@ -67,6 +67,7 @@ import com.me.ubox.data.History
 import com.me.ubox.data.ConfigCache
 import com.me.ubox.data.HomePrefs
 import com.me.ubox.data.SiteFilter
+import com.me.ubox.data.ThemePrefs
 import com.me.ubox.ui.dialogs.SiteBlacklistSheet
 import com.me.ubox.data.WatchProgress
 import com.me.ubox.data.live.LiveStore
@@ -128,6 +129,8 @@ fun SettingsScreen() {
     val cacheRevision by ConfigCache.revision.collectAsStateWithLifecycle()
     val siteBlacklist by SiteFilter.keywords.collectAsStateWithLifecycle()
     var showTvModePicker by remember { mutableStateOf(false) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    val themeMode by ThemePrefs.mode.collectAsStateWithLifecycle()
     var showDecoderPicker by remember { mutableStateOf(false) }
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
@@ -249,8 +252,8 @@ fun SettingsScreen() {
     }
 
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
-        showDecoderPicker || showDanmuSetting || showDanmuApi || showEngineLog ||
-        showVodDialog || showLiveDialog || historyKind != null
+        showThemePicker || showDecoderPicker || showDanmuSetting || showDanmuApi ||
+        showEngineLog || showVodDialog || showLiveDialog || historyKind != null
 
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
     // 这里必须是"一个" BackHandler 内部按优先级分支 —— 多个 BackHandler 的生效顺序
@@ -261,6 +264,7 @@ fun SettingsScreen() {
                 showSiteFilter = false
                 showHomeRecPicker = false
                 showTvModePicker = false
+                showThemePicker = false
                 showDecoderPicker = false
                 showDanmuSetting = false
                 showDanmuApi = false
@@ -439,6 +443,15 @@ fun SettingsScreen() {
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showTvModePicker = true },
+        )
+        // 主题模式: 跟随系统 / 浅色 / 深色, 手机/平板/TV 三端共用, 即时生效并持久化.
+        ListItem(
+            headlineContent = { Text("主题模式") },
+            supportingContent = { Text(ThemePrefs.label(themeMode)) },
+            leadingContent = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.clickableSetting { showThemePicker = true },
         )
     }
 
@@ -711,6 +724,25 @@ fun SettingsScreen() {
                 TvMode.setOverride(picked)
             },
             onDismiss = { showTvModePicker = false },
+        )
+    }
+    if (showThemePicker) {
+        val options = listOf(
+            ThemePrefs.MODE_FOLLOW_SYSTEM,
+            ThemePrefs.MODE_LIGHT,
+            ThemePrefs.MODE_DARK,
+        )
+        SinglePickSheet(
+            title = "主题模式",
+            items = options,
+            labelOf = { ThemePrefs.label(it) },
+            current = themeMode,
+            isSelected = { it == themeMode },
+            onPick = { picked ->
+                showThemePicker = false
+                ThemePrefs.setMode(picked)
+            },
+            onDismiss = { showThemePicker = false },
         )
     }
     if (showDecoderPicker) {
@@ -1002,8 +1034,9 @@ private fun Modifier.clickableSetting(
     // 修饰链结构必须恒定: 原先焦点时在 clickable 之前插入 border, 修饰链结构变化会让
     // clickable (focusable) 节点被重建 -> 焦点丢失 -> 描边消失, 表现为"没有焦点".
     // 现在 clickable 在前、background/border 恒在后, 仅切换颜色.
-    val accent = com.me.ubox.ui.theme.UBoxColors.Accent
-    val accentDeep = com.me.ubox.ui.theme.UBoxColors.AccentDeep
+    val accent = com.me.ubox.ui.theme.UBoxColors.accent()
+    val accentDeep = com.me.ubox.ui.theme.UBoxColors.accentDeep()
+    val focusStroke = com.me.ubox.ui.theme.UBoxColors.focusStroke()
     return guarded
         .clickable(interactionSource = source, indication = null, onClick = onClick)
         .background(
@@ -1017,7 +1050,7 @@ private fun Modifier.clickableSetting(
         )
         .border(
             2.dp,
-            if (focused) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent,
+            if (focused) focusStroke else androidx.compose.ui.graphics.Color.Transparent,
             androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         )
 }

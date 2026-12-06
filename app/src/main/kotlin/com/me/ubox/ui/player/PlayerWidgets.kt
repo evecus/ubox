@@ -511,8 +511,10 @@ fun ToolChip(
     selected: Boolean = false,
     dark: Boolean = true,
 ) {
+    // dark=true 是视频覆盖层 (黑底白字), 保留亮蓝; 普通页面走主题强调色.
+    val selectedAccent = if (dark) AccentBlue else MaterialTheme.colorScheme.primary
     val bg = when {
-        selected -> AccentBlue.copy(alpha = 0.85f)
+        selected -> selectedAccent.copy(alpha = if (dark) 0.85f else 1f)
         dark -> Color.White.copy(alpha = 0.16f)
         else -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
@@ -560,6 +562,8 @@ fun EpisodePanel(
     LaunchedEffect(currentIdx) { group = (currentIdx / groupSize).coerceIn(0, groups - 1) }
 
     val fg = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
+    // dark=true 是视频覆盖层, 保留亮蓝; 否则用主题强调色, 避免浅色主题下蓝字对比度不足.
+    val selectedAccent = if (dark) AccentBlue else MaterialTheme.colorScheme.primary
     val from = group * groupSize
     val to = minOf(count, from + groupSize)
     val base = (from until to).toList()
@@ -617,12 +621,12 @@ fun EpisodePanel(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             when {
-                                selected -> AccentBlue.copy(alpha = 0.25f)
+                                selected -> selectedAccent.copy(alpha = if (dark) 0.25f else 0.12f)
                                 dark -> Color.White.copy(alpha = 0.12f)
                                 else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             }
                         )
-                        .then(if (selected) Modifier.border(1.dp, AccentBlue, RoundedCornerShape(8.dp)) else Modifier)
+                        .then(if (selected) Modifier.border(1.dp, selectedAccent, RoundedCornerShape(8.dp)) else Modifier)
                         .clickable(
                             enabled = !selected,
                             interactionSource = remember { MutableInteractionSource() },
@@ -636,7 +640,7 @@ fun EpisodePanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontSize = 14.sp,
-                        color = if (selected) AccentBlue else fg,
+                        color = if (selected) selectedAccent else fg,
                     )
                 }
             }
@@ -700,7 +704,7 @@ fun EpisodeSelectDialog(
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
-                                    if (selected) AccentBlue else Color.White.copy(alpha = 0.12f)
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                                 )
                                 .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.Center,
@@ -710,7 +714,7 @@ fun EpisodeSelectDialog(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 fontSize = if (selected) 15.sp else 14.sp,
-                                color = Color.White,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }

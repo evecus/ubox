@@ -299,7 +299,7 @@ private fun PhoneSearchLayout(
         ) {
             item {
                 Spacer(Modifier.height(4.dp))
-                Text("热词", fontWeight = FontWeight.Bold, color = Color.White)
+                Text("热词", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 if (hotLoading) {
                     CircularProgressIndicator(
@@ -307,7 +307,7 @@ private fun PhoneSearchLayout(
                         modifier = Modifier.width(20.dp).height(20.dp),
                     )
                 } else if (hotWords.isEmpty()) {
-                    Text("暂无热词", color = Color.Gray)
+                    Text("暂无热词", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     FlowRow(
                         horizontalArrangement = Arrangement.Center,
@@ -337,11 +337,11 @@ private fun PhoneSearchLayout(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("搜索历史", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("搜索历史", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.weight(1f))
                         Text(
                             text = "清除",
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .clickable(onClick = onClearHistory)
                                 .padding(6.dp),
@@ -411,7 +411,7 @@ private fun PadSearchLayout(
                 value = input,
                 onValueChange = onInputChange,
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+                textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface),
                 placeholder = { Text("搜索影片 / 演员 / 关键词") },
                 keyboardActions = KeyboardActions(onSearch = { onSubmitQuery() }),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -481,7 +481,7 @@ private fun PadWordColumn(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
             )
             if (onClear != null && words.isNotEmpty()) {
@@ -507,7 +507,7 @@ private fun PadWordColumn(
             }
             words.isEmpty() -> Text(
                 text = emptyText,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 8.dp, top = 4.dp),
             )
             else -> LazyColumn(
@@ -637,12 +637,12 @@ private fun TvLeftPanel(
                     .fillMaxWidth()
                     .border(
                         width = 3.dp,
-                        color = if (inputFocused) com.me.ubox.ui.theme.UBoxColors.AccentDeep.copy(alpha = 0.62f) else Color.Transparent,
+                        color = if (inputFocused) com.me.ubox.ui.theme.UBoxColors.accentDeep().copy(alpha = 0.62f) else Color.Transparent,
                         shape = RoundedCornerShape(9.dp),
                     )
                     .border(
                         width = 2.dp,
-                        color = if (inputFocused) Color.White else Color.Gray.copy(alpha = 0.7f),
+                        color = if (inputFocused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         shape = RoundedCornerShape(8.dp),
                     )
                     .focusRequester(inputFocusRequester)
@@ -654,8 +654,8 @@ private fun TvLeftPanel(
                     onValueChange = onInputChange,
                     singleLine = true,
                     readOnly = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, color = Color.White),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { inputFocused = it.isFocused },
@@ -663,7 +663,7 @@ private fun TvLeftPanel(
                         if (input.isEmpty()) {
                             Text(
                                 text = "请输入要搜索的内容",
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                             )
                         }
@@ -736,7 +736,7 @@ private fun KeyBtn(
                 modifier = Modifier
                     .height(56.dp)
                     .fillMaxWidth()
-                    .background(Color(0x6C3D3D3D), RoundedCornerShape(6.dp)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -745,7 +745,7 @@ private fun KeyBtn(
                         fontSize = if (wide) 16.sp else 20.sp,
                         fontWeight = if (wide) FontWeight.W600 else FontWeight.Normal,
                     ),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -765,7 +765,7 @@ private fun TvWordPanel(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
         )
         if (loading) {
@@ -777,7 +777,7 @@ private fun TvWordPanel(
         if (words.isEmpty()) {
             Text(
                 text = "暂无词语",
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(12.dp),
             )
             return@Column
@@ -813,7 +813,7 @@ private fun TvHistoryPanel(
             Text(
                 text = "历  史",
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.weight(1f))
             if (history.isNotEmpty()) {
@@ -828,7 +828,7 @@ private fun TvHistoryPanel(
         if (history.isEmpty()) {
             Text(
                 text = "暂无搜索历史",
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(12.dp),
             )
             return@Column
@@ -864,7 +864,7 @@ private fun WordPill(
             modifier = Modifier
                 .height(height)
                 .fillMaxWidth()
-                .background(Color(0x6C3D3D3D), RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(20.dp))
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -872,7 +872,7 @@ private fun WordPill(
                 text = word,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp),
             )
         }
