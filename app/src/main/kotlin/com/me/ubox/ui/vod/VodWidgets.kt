@@ -91,7 +91,7 @@ internal fun FlagChip(name: String, selected: Boolean, onClick: () -> Unit, inte
 /**
  * 剧集网格 (非懒加载, 可放进竖向滚动容器; 手机 / 平板共用).
  * 列数按最长集名与可用宽度自适应 (集名短则一行放更多, 窄的平板右栏自动少放),
- * 每行卡片等宽, 不满一行的最后一行居中.
+ * 卡片等宽并铺满行宽 (整体左右对称居中), 不满一行的最后一行靠左, 与上方各列对齐.
  */
 @Composable
 internal fun EpisodeFlow(
@@ -117,7 +117,7 @@ internal fun EpisodeFlow(
             eps.withIndex().toList().chunked(cols).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(gap), // 与上面各行同列对齐: 最后一行靠左
                 ) {
                     row.forEach { (i, name) ->
                         val selected = i == current
