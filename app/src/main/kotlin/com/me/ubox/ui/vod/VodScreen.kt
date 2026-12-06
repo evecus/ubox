@@ -460,12 +460,13 @@ private fun SmallLayout(
 
     // 剧集网格列数 (对照 NovaTV refreshList: 按最长集名自适应 2~6 列).
     val maxChars = remember(g) { g?.eps?.maxOfOrNull { it.length } ?: 0 }
+    // 格子缩小后每行可放更多 (与 40dp 高的胶囊按钮协调): 最多 10 列.
     val cols = when {
-        maxChars <= 5 -> 6
-        maxChars <= 8 -> 5
-        maxChars <= 12 -> 4
-        maxChars <= 16 -> 3
-        else -> 2
+        maxChars <= 5 -> 10
+        maxChars <= 8 -> 8
+        maxChars <= 12 -> 6
+        maxChars <= 16 -> 4
+        else -> 3
     }
     val gridState = rememberLazyGridState()
     // 当前播放集变化 / 换线路 / 切正倒序: 自动翻到所在分页 (对照 NovaTV 选中集定位).
@@ -619,8 +620,8 @@ private fun SmallLayout(
                     columns = GridCells.Fixed(cols),
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 50.dp, vertical = 6.dp),
                     contentPadding = PaddingValues(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(pageItems) { _, realIdx ->
                         val sel = realIdx == epIndex
@@ -708,7 +709,7 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
     var focused by remember { mutableStateOf(false) }
     TvFocusable(
         onTap = onClick,
-        modifier = Modifier.fillMaxWidth().height(64.dp),
+        modifier = Modifier.fillMaxWidth().height(40.dp),
         radius = 8.dp,
         borderColor = Color.White,
         showBorder = true,
@@ -718,10 +719,10 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
             modifier = Modifier
                 .fillMaxSize()
                 .background(if (selected) com.me.ubox.ui.player.AccentBlue else Color(0x6C3D3D3D), RoundedCornerShape(8.dp))
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(name, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

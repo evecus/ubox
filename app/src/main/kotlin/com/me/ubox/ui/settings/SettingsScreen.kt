@@ -293,9 +293,10 @@ fun SettingsScreen() {
             leadingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier
-                .clickableSetting { showVodDialog = true }
-                .focusRequester(firstItemRequester),
+            // focusRequester 必须放在 clickable(可聚焦节点)"之前"才会绑定到它;
+            // 原先写在 clickable 之后, 绑定不到任何焦点目标, requestFocus 一直失败,
+            // 进入设置页后遥控器没有初始焦点, 看不到也移不动.
+            modifier = Modifier.clickableSetting(firstItemRequester) { showVodDialog = true },
         )
         // 线路列表
         val currentLines = loaded?.lines ?: lines
@@ -315,7 +316,7 @@ fun SettingsScreen() {
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickableSetting(switchLine),
+                    modifier = Modifier.fillMaxWidth().clickableSetting(onClick = switchLine),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
@@ -987,9 +988,13 @@ private fun SettingsActionButton(
 
 /** ListItem 的可点击修饰 (手机模式); TV 下所在页签不可见时退出焦点遍历. */
 @Composable
-private fun Modifier.clickableSetting(onClick: () -> Unit): Modifier {
+private fun Modifier.clickableSetting(
+    requester: FocusRequester? = null,
+    onClick: () -> Unit,
+): Modifier {
     val tv by TvMode.isRemote.collectAsStateWithLifecycle()
-    val guarded = this.pageFocusGuard()
+    // requester 必须在 pageFocusGuard / clickable 之前, 才能绑定到下面的 clickable 焦点节点.
+    val guarded = (if (requester != null) this.focusRequester(requester) else this).pageFocusGuard()
     if (!tv) return guarded.clickable(onClick = onClick)
     // TV: 遥控器焦点与全 App 统一 (tv-material 光晕 + 外 accent 描边 + 内 2dp 白描边, 圆角 8dp) + 淡 accent 底.
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
