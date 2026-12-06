@@ -544,7 +544,10 @@ fun TvButton(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (focusedState || selected) FontWeight.Bold else FontWeight.W500,
-                    color = if (selectedOnly) solidInk else primaryInk,
+                    // 三态文字色与图标 tint 保持一致: 选中反色底用 solidInk, 聚焦态
+                    // accent 深蓝底用恒定白字, 普通态(未聚焦/未选中)跟随主题内容色,
+                    // 否则浅色主题下 surfaceContainerHigh 浅底会配白字看不清.
+                    color = if (selectedOnly) solidInk else if (focusedState) primaryInk else normalInk,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = fontSize.sp),
                 )
             }
