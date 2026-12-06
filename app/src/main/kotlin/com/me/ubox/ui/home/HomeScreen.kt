@@ -117,28 +117,8 @@ fun HomeScreen(
         }
     }
 
-    if (!hasConfig) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (bootLoading) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(32.dp))
-                } else {
-                    Text(
-                        text = bootError.ifEmpty { "未导入配置" },
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "请到\"设置\"页导入 TVBox 配置",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        return
-    }
-
     // MENU 键 (对照原版 HomeActivity.dispatchKeyEvent): 短按 = 换源, 长按 2s = 设置页. 仅 TV 模式生效.
+    // 无配置时也响应: 此时没有站源可换, 短按/长按都直接进设置页导入配置.
     var menuDownAt by remember { mutableLongStateOf(0L) }
     val menuModifier = if (tv) {
         Modifier.onPreviewKeyEvent { event ->
@@ -151,8 +131,8 @@ fun HomeScreen(
                     KeyEventType.KeyUp -> {
                         val held = System.currentTimeMillis() - menuDownAt
                         menuDownAt = 0L
-                        if (held >= 2000) {
-                            com.me.ubox.ui.AppShell.selectTab(com.me.ubox.ui.AppShell.SETTINGS_TAB)
+                        if (held >= 2000 || !hasConfig) {
+                            AppShell.selectTab(AppShell.SETTINGS_TAB)
                         } else {
                             showSitePicker = true
                         }
@@ -169,80 +149,103 @@ fun HomeScreen(
     }
 
     Column(modifier = menuModifier.fillMaxSize()) {
+        // 顶栏恒定显示: 无配置时也能从搜索/收藏/历史/直播/设置(TV)入口跳出去,
+        // 首页不会变成只能看提示文案的死胡同 (三端一致).
         HomeTopBar(
             tv = tv,
             remote = remote,
             siteName = site?.displayName ?: "站源",
-            onSiteClick = { showSitePicker = true },
+            // 无配置时没有站源可切: 点站源 chip 等同于去设置页.
+            onSiteClick = { if (hasConfig) showSitePicker = true else onOpenSettings() },
             onSearchClick = { onOpenSearch("") },
             onFavoritesClick = onOpenFavorites,
             onHistoryClick = onOpenHistory,
             onLiveClick = onOpenLive,
             onOpenSettings = onOpenSettings,
         )
-        HomeTabBar(
-            tabs = tabs,
-            selected = selectedTab,
-            tv = tv,
-            onSelect = vm::selectTab,
-        )
-        Box(modifier = Modifier.fillMaxSize()) {
-            val tab = tabs.getOrNull(selectedTab)
-            val st = tab?.let { tabStates[it.id] }
-            when {
-                tab == null || st == null -> LoadingBox()
-                st.error.isNotEmpty() && st.items.isEmpty() -> ErrorBox(
-                    message = st.error,
-                    onRetry = vm::retryTab,
-                )
-                st.items.isEmpty() && st.loading -> LoadingBox()
-                st.items.isEmpty() -> {
-                    val hint = if (tab.id == "my0") {
-                        if (HomePrefs.homeRec == 2) "暂无观看历史" else "暂无数据"
+        if (!hasConfig) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (bootLoading) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(32.dp))
                     } else {
-                        "暂无数据"
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(text = hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        // 对照 Flutter: homeRec==2 (观看历史来源) 时无重试按钮, 与 tab 无关.
-                        if (HomePrefs.homeRec != 2) {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = vm::retryHomeContent,
-                                modifier = Modifier.pageFocusGuard().tvFocusFrame(),
-                            ) { Text("重试") }
-                        }
+                        Text(
+                            text = bootError.ifEmpty { "未导入配置" },
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "请到\"设置\"页导入 TVBox 配置",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                else -> HomeGrid(
-                    items = st.items,
-                    tv = tv,
-                    tabId = tab.id,
-                    isHomeTab = tab.id == "my0",
-                    site = site,
-                    tabStates = tabStates,
-                    tabs = tabs,
-                    selectedTab = selectedTab,
-                    hasMore = st.hasMore && tab.id != "my0",
-                    onLoadMore = vm::loadMore,
-                    onOpenVod = { item ->
-                        // 对照 Flutter: History.siteOf(item.siteKey) ?? _site —
-                        // 站点已不在当前配置 (陈旧 key) 时回落当前站, 而不是拿失效 key 打开详情.
-                        val resolved = History.siteOf(item.siteKey) ?: site
-                        if (resolved != null) {
-                            if (item.searchOnly) {
-                                // 豆瓣热播条目没有 vod_id: 跳搜索页
-                                onOpenSearch(item.name)
-                            } else {
-                                onOpenDetail(resolved.key, item.id, item.name)
+            }
+        } else {
+            HomeTabBar(
+                tabs = tabs,
+                selected = selectedTab,
+                tv = tv,
+                onSelect = vm::selectTab,
+            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                val tab = tabs.getOrNull(selectedTab)
+                val st = tab?.let { tabStates[it.id] }
+                when {
+                    tab == null || st == null -> LoadingBox()
+                    st.error.isNotEmpty() && st.items.isEmpty() -> ErrorBox(
+                        message = st.error,
+                        onRetry = vm::retryTab,
+                    )
+                    st.items.isEmpty() && st.loading -> LoadingBox()
+                    st.items.isEmpty() -> {
+                        val hint = if (tab.id == "my0") {
+                            if (HomePrefs.homeRec == 2) "暂无观看历史" else "暂无数据"
+                        } else {
+                            "暂无数据"
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(text = hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // 对照 Flutter: homeRec==2 (观看历史来源) 时无重试按钮, 与 tab 无关.
+                            if (HomePrefs.homeRec != 2) {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = vm::retryHomeContent,
+                                    modifier = Modifier.pageFocusGuard().tvFocusFrame(),
+                                ) { Text("重试") }
                             }
                         }
-                    },
-                )
+                    }
+                    else -> HomeGrid(
+                        items = st.items,
+                        tv = tv,
+                        tabId = tab.id,
+                        isHomeTab = tab.id == "my0",
+                        site = site,
+                        tabStates = tabStates,
+                        tabs = tabs,
+                        selectedTab = selectedTab,
+                        hasMore = st.hasMore && tab.id != "my0",
+                        onLoadMore = vm::loadMore,
+                        onOpenVod = { item ->
+                            // 对照 Flutter: History.siteOf(item.siteKey) ?? _site —
+                            // 站点已不在当前配置 (陈旧 key) 时回落当前站, 而不是拿失效 key 打开详情.
+                            val resolved = History.siteOf(item.siteKey) ?: site
+                            if (resolved != null) {
+                                if (item.searchOnly) {
+                                    // 豆瓣热播条目没有 vod_id: 跳搜索页
+                                    onOpenSearch(item.name)
+                                } else {
+                                    onOpenDetail(resolved.key, item.id, item.name)
+                                }
+                            }
+                        },
+                    )
+                }
             }
         }
     }
