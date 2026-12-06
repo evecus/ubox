@@ -852,6 +852,13 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * 直播页中"容器恒为深色"的区域 (播放器黑底画面 / TV 频道面板) 内置 true:
+ * 这些区域叠在视频/深色面板上, 文字保持白字不随主题切换.
+ * 默认 false = 手机/平板的频道列表面板, 跟随 App 浅/深主题.
+ */
+val LocalLiveDarkSurface = compositionLocalOf { false }
+
 /** 直播列表项 (对照原版 item_live_channel + shape_live_focus + LiveChannelItemAdapter 配色). */
 @Composable
 fun LiveListItem(
@@ -864,19 +871,28 @@ fun LiveListItem(
     autofocus: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
-    // 焦点 = TvFocusable 双描边 + accent 焦点底白字;
-    // 选中 = #331890FF 底 + #1890FF 1dp 描边 (#1890FF 字);
-    // 常规 = 透明底. 原版常规是黑字 (直播页浅色底), 本工程暗色主题故用白字.
+    val darkSurface = LocalLiveDarkSurface.current
+    // darkSurface (视频/TV 深色面板): 保留原版亮蓝 + 白字.
+    // 普通面板: 用主题强调色与内容色, 浅色下才看得清 (选中蓝字 #1890FF 在白底对比不足).
+    val accent = if (darkSurface) LiveColors.Blue else MaterialTheme.colorScheme.primary
     val bg = when {
-        focused -> UBoxColors.Accent.copy(alpha = 0.22f)
-        selected -> LiveColors.SelectedBg
+        focused -> if (darkSurface) {
+            UBoxColors.Accent.copy(alpha = 0.22f)
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        }
+        selected -> if (darkSurface) {
+            LiveColors.SelectedBg
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+        }
         else -> Color.Transparent
     }
-    val borderColor = if (selected && !focused) LiveColors.Blue else Color.Transparent
+    val borderColor = if (selected && !focused) accent else Color.Transparent
     val textColor = when {
-        focused -> Color.White
-        selected -> LiveColors.Blue
-        else -> Color.White
+        focused -> if (darkSurface) Color.White else MaterialTheme.colorScheme.primary
+        selected -> accent
+        else -> if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface
     }
     TvFocusable(
         onTap = onClick,

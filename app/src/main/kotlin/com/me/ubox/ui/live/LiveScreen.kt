@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +82,7 @@ import com.me.ubox.ui.components.Badge
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
 import com.me.ubox.ui.components.KeepScreenOnEffect
 import com.me.ubox.ui.components.LiveListItem
+import com.me.ubox.ui.components.LocalLiveDarkSurface
 import com.me.ubox.ui.components.TvDialogButton
 import com.me.ubox.ui.components.VideoSurfaceView
 import com.me.ubox.ui.components.pageFocusGuard
@@ -275,12 +277,15 @@ private fun LiveVideo(
                 onSurfaceDispose = { vm.detachSurface() },
             )
         } else {
+            // 视频黑底上的提示恒为白字, 不随主题切换.
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when {
-                    noSource -> NoSourceHint(onGoSettings = { AppShell.selectTab(AppShell.SETTINGS_TAB) })
-                    error.isNotEmpty() && groups.isEmpty() ->
-                        LiveErrorHint(error = error, onRetry = vm::loadLives)
-                    else -> Spacer(Modifier)
+                CompositionLocalProvider(LocalLiveDarkSurface provides true) {
+                    when {
+                        noSource -> NoSourceHint(onGoSettings = { AppShell.selectTab(AppShell.SETTINGS_TAB) })
+                        error.isNotEmpty() && groups.isEmpty() ->
+                            LiveErrorHint(error = error, onRetry = vm::loadLives)
+                        else -> Spacer(Modifier)
+                    }
                 }
             }
         }
@@ -319,6 +324,12 @@ private fun NoSourceHint(onGoSettings: () -> Unit) {
 
 @Composable
 private fun LiveErrorHint(error: String, onRetry: () -> Unit) {
+    val darkSurface = LocalLiveDarkSurface.current
+    val ink = if (darkSurface) {
+        Color.White.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(24.dp),
@@ -326,7 +337,7 @@ private fun LiveErrorHint(error: String, onRetry: () -> Unit) {
         Text(
             text = error.ifEmpty { "直播列表为空" },
             textAlign = TextAlign.Center,
-            color = Color.White.copy(alpha = 0.7f),
+            color = ink,
         )
         Spacer(Modifier.height(16.dp))
         OutlinedButton(onClick = onRetry, modifier = Modifier.pageFocusGuard().tvFocusFrame()) { Text("重试") }
@@ -351,7 +362,7 @@ private fun LiveInfoBar(vm: LiveViewModel, tablet: Boolean) {
     ) {
         Text(
             text = text,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Bold,
@@ -871,6 +882,8 @@ private fun BoxScope.TvChannelPanel(
 ) {
     // 换源 tick: 面板开着时线路标题 "(x/y)" 也要跟着刷新 (currentChannel 实例不变).
     val sourceTick by vm.sourceTick.collectAsStateWithLifecycle()
+    // 面板叠在视频上、自带深色底: 内部列表保持白字/亮蓝选中态, 不随主题切换.
+    CompositionLocalProvider(LocalLiveDarkSurface provides true) {
     Row(
         modifier = Modifier
             .align(Alignment.CenterStart)
@@ -939,6 +952,7 @@ private fun BoxScope.TvChannelPanel(
                 )
             }
         }
+    }
     }
 }
 
