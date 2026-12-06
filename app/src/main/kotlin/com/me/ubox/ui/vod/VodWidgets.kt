@@ -88,47 +88,64 @@ internal fun FlagChip(name: String, selected: Boolean, onClick: () -> Unit, inte
     }
 }
 
-/** 剧集网格 (非懒加载, 可放进竖向滚动容器). */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 剧集网格 (非懒加载, 可放进竖向滚动容器; 手机 / 平板共用).
+ * 列数按最长集名与可用宽度自适应 (集名短则一行放更多, 窄的平板右栏自动少放),
+ * 每行卡片等宽, 不满一行的最后一行居中.
+ */
 @Composable
 internal fun EpisodeFlow(
     eps: List<String>,
     current: Int,
     onSelect: (Int) -> Unit,
 ) {
-    BoxWithConstraints {
-        // 固定 4 列: 卡片均分行宽, 左右贴边对称, 最后一行居中.
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val gap = 8.dp
-        val cell = (maxWidth - gap * 3) / 4
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(gap),
+        val fontSize = 14.sp
+        // 估算最长集名所需宽度: 全角字符约 1em, ASCII 约 0.55em, 再加左右内边距.
+        val longest = eps.mapIndexed { i, n -> n.ifEmpty { "第${i + 1}集" } }
+            .maxOfOrNull { n -> n.fold(0) { acc, c -> acc + (if (c.code < 128) 55 else 100) } } ?: 300
+        val needed = (fontSize.value * longest / 100f).dp + 20.dp
+        val minCell = maxOf(needed, 44.dp)
+        // 一行最多 6 个, 最少 2 个 (超长集名省略号截断).
+        val cols = ((maxWidth + gap) / (minCell + gap)).toInt().coerceIn(2, 6)
+        val cell = (maxWidth - gap * (cols - 1)) / cols
+        Column(
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            eps.forEachIndexed { i, name ->
-                val selected = i == current
-                Box(
-                    modifier = Modifier
-                        .width(cell)
-                        .height(44.dp)
-                        .background(
-                            color = if (selected) {
-                                AccentBlue
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                        .clickable(onClick = { onSelect(i) })
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
+            eps.withIndex().toList().chunked(cols).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 ) {
-                    Text(
-                        text = name.ifEmpty { "第${i + 1}集" },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 14.sp,
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                    )
+                    row.forEach { (i, name) ->
+                        val selected = i == current
+                        Box(
+                            modifier = Modifier
+                                .width(cell)
+                                .height(44.dp)
+                                .background(
+                                    color = if (selected) {
+                                        AccentBlue
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .clickable(onClick = { onSelect(i) })
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = name.ifEmpty { "第${i + 1}集" },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = fontSize,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                 }
             }
         }
