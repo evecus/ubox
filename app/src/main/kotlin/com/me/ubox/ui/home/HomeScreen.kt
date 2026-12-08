@@ -65,6 +65,8 @@ import com.me.ubox.data.History
 import com.me.ubox.data.HomePrefs
 import com.me.ubox.data.Site
 import com.me.ubox.ui.components.ErrorBox
+import com.me.ubox.ui.components.tvGridItem
+import com.me.ubox.ui.components.tvGridVerticalFocus
 import com.me.ubox.ui.components.LoadingBox
 import com.me.ubox.ui.components.TvButton
 import com.me.ubox.ui.components.TvFocusable
@@ -425,6 +427,8 @@ private fun HomeGrid(
     // 每个 Tab 独立滚动位置 (对照 Flutter IndexedStack 的保活语义).
     val gridStates = remember { mutableMapOf<String, LazyGridState>() }
     val gridState = gridStates.getOrPut(tabId) { LazyGridState() }
+    // TV: 纵向换行保持同一列 (见 tvGridVerticalFocus); 每个页签独立记录.
+    val gridFocus = remember(tabId) { com.me.ubox.ui.components.TvGridFocus() }
     // 触底加载更多
     val density = LocalDensity.current
     val bottomThresholdPx = with(density) { 200.dp.toPx() }
@@ -449,9 +453,11 @@ private fun HomeGrid(
         contentPadding = PaddingValues(if (tv) 16.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .tvGridVerticalFocus(gridState, gridFocus, items.size, if (tv) 16.dp else 8.dp),
     ) {
-        itemsIndexed(items) { _, item ->
+        itemsIndexed(items) { index, item ->
             val badgeText = if (isHomeTab) {
                 if (HomePrefs.homeRec == 2) {
                     History.siteOf(item.siteKey)?.displayName ?: "搜"
@@ -469,6 +475,7 @@ private fun HomeGrid(
             VodPoster(
                 item = item,
                 onClick = { onOpenVod(item) },
+                modifier = Modifier.tvGridItem(gridFocus, index),
                 showYearBadge = !isHomeTab,
                 badgeText = badgeText,
                 badgeBg = badgeBg,

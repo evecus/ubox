@@ -6,6 +6,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.me.ubox.ui.components.TvGridFocus
+import com.me.ubox.ui.components.tvGridItem
+import com.me.ubox.ui.components.tvGridVerticalFocus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -179,9 +183,15 @@ private fun SearchResultsBody(
                     // TV/平板: 4 列结果网格; 卡片固定宽度不随列宽拉伸
                     // (VodPoster 是 fillMaxWidth + aspectRatio, 不固定就会随列数变大),
                     // 列宽多出的空间归入卡片间距.
+                    val resultsGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                    // 纵向换行保持同一列 (见 tvGridVerticalFocus); 筛选源站切换内容时重置.
+                    val gridFocus = remember(filter) { TvGridFocus() }
                     LazyVerticalGrid(
+                        state = resultsGridState,
                         columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .tvGridVerticalFocus(resultsGridState, gridFocus, flat.size, 20.dp),
                         contentPadding = PaddingValues(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -194,6 +204,7 @@ private fun SearchResultsBody(
                                 Box(modifier = Modifier.width(tvPosterWidth)) {
                                     VodPoster(
                                         item = hit.item,
+                                        modifier = Modifier.tvGridItem(gridFocus, index),
                                         onClick = {
                                             onOpenDetail(hit.site.key, hit.item.id, hit.item.name)
                                         },

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
@@ -249,10 +248,23 @@ fun UBoxApp() {
     Box(modifier = Modifier.fillMaxSize()) {
         val route = backStack.last()
         // 点播三端都是单页 (信息 + 源 + 剧集 + 播放, 可切全屏).
+        // 带搜索词跳转: 不经过搜索页, 一次性压入 [搜索页(回填输入词), 结果页]:
+        // 只有栈顶的结果页会被组合, 搜索页不会闪现; 从结果页返回时仍回到已回填输入词的搜索页.
+        // (原先 TV 上先组合搜索页、再由其 LaunchedEffect 推结果页, 会闪一下搜索页.)
+        val openSearchWithQuery: (String) -> Unit = { q ->
+            val query = q.trim()
+            if (query.isEmpty()) {
+                backStack.add(Route.Search())
+            } else {
+                com.me.ubox.data.SearchHistory.record(query)
+                backStack.add(Route.Search(initialQuery = query, autoSearch = false))
+                backStack.add(Route.SearchResults(query = query))
+            }
+        }
         val openDetail: (String, String, String) -> Unit = { siteKey, vodId, name ->
             if (com.me.ubox.data.isSearchOnlyId(vodId)) {
                 // 豆瓣片单等无详情条目 (id 为空 / msearch:): 按片名搜索, 而不是进空播放页.
-                backStack.add(Route.Search(initialQuery = name, autoSearch = name.isNotEmpty()))
+                openSearchWithQuery(name)
             } else {
                 backStack.add(Route.Vod(siteKey, vodId, name))
             }
@@ -261,9 +273,7 @@ fun UBoxApp() {
         Route.Main -> MainShell(
             tv = tv,
             onOpenDetail = openDetail,
-            onOpenSearch = { q ->
-                backStack.add(Route.Search(initialQuery = q, autoSearch = q.isNotEmpty()))
-            },
+            onOpenSearch = openSearchWithQuery,
             onOpenBrowse = { siteKey, tid ->
                 backStack.add(Route.Browse(siteKey, tid))
             },
@@ -549,23 +559,11 @@ fun TvRail(
                 Brush.verticalGradient(0f to railTop, 1f to railBottom),
             ),
     ) {
+        // 只保留两个导航按钮, 整体垂直居中.
         Column(
-            modifier = Modifier.padding(top = 20.dp),
+            modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = Icons.Filled.MovieFilter,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp),
-            )
-            Text(
-                text = "UBox",
-                color = railInk,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-            )
             tabSpecs.forEachIndexed { i, spec ->
                 val selected = tab == i
                 Box {
