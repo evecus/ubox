@@ -227,6 +227,8 @@ fun TvFocusable(
     autofocus: Boolean = false,
     // 值变化时重新请求一次焦点 (autofocus 为 true 时): 用于焦点意外丢失后的找回.
     autofocusToken: Any? = null,
+    // 虚拟焦点: 不经过 Compose 焦点系统, 由外部 (TV 直播面板的光标) 指定画成焦点样式.
+    forceFocused: Boolean = false,
     radius: Dp = 8.dp,
     focusScale: Float = 1.06f,
     @Suppress("unused") borderColor: Color = Color.White,
@@ -257,7 +259,8 @@ fun TvFocusable(
         return
     }
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+    val realFocused by interactionSource.collectIsFocusedAsState()
+    val focused = realFocused || forceFocused
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(autofocus, autofocusToken) {
         // 只在可见时请求: 隐藏页的 autofocus 不能抢走可见页焦点 (enabled=false 时
@@ -881,8 +884,10 @@ fun LiveListItem(
     large: Boolean = false,
     autofocus: Boolean = false,
     autofocusToken: Any? = null,
+    virtualFocused: Boolean = false,
 ) {
-    var focused by remember { mutableStateOf(false) }
+    var realFocused by remember { mutableStateOf(false) }
+    val focused = realFocused || virtualFocused
     val darkSurface = LocalLiveDarkSurface.current
     // darkSurface (视频/TV 深色面板): 保留原版亮蓝 + 白字.
     // 普通面板: 用主题强调色与内容色, 浅色下才看得清 (选中蓝字 #1890FF 在白底对比不足).
@@ -911,8 +916,9 @@ fun LiveListItem(
         modifier = modifier,
         autofocus = autofocus,
         autofocusToken = autofocusToken,
+        forceFocused = virtualFocused,
         radius = 6.dp,
-        onFocusChanged = { focused = it },
+        onFocusChanged = { realFocused = it },
     ) {
         Box(
             modifier = Modifier
