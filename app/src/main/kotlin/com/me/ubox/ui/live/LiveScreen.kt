@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +55,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -75,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.drop
 import com.me.ubox.TvMode
 import com.me.ubox.data.live.LiveChannelGroup
@@ -424,31 +430,119 @@ private fun LiveChannelArea(
     }
 }
 
-/** 每个列表项都挂一个 requester (修饰链结构恒定); 只有入口项用共享的 [entry]. */
+/**
+ * TV 面板一列的焦点记录: 每个条目 (按列表位置) 一个 [FocusRequester] + 当前焦点位置 + 入口位置.
+ * 上下 / 左右键全部由 [panelListNav] 显式处理, 不依赖 Compose 的二维焦点搜索
+ * (并排的多个懒列表里该搜索不可靠: 焦点会被拉回已选频道 / 找不到相邻列).
+ */
+private class ListFocus {
+    val requesters = HashMap<Int, FocusRequester>()
+    var focusedIndex = -1
+    var entryIndex = 0
+    var moving = false
+
+    /**
+     * 入口自动对焦只做一次: 一旦面板里有条目拿到过焦点就置位, 之后条目重新进入组合
+     * (滚出又滚回) 或重组都不再把焦点拉回已选项; 焦点丢失需要找回时由面板复位.
+     */
+    var settled = false
+
+    /** 请求入口项 (已选项, 无则第一项) 的焦点; 入口项未组合 / 列为空时返回 false. */
+    fun requestEntry(): Boolean = try {
+        requesters[entryIndex]?.requestFocus() == true
+    } catch (_: IllegalStateException) {
+        false
+    }
+}
+
+/** 列表条目: 登记焦点请求器并记录焦点所在位置 (修饰链结构恒定). */
 @Composable
-private fun Modifier.entryFocus(isEntry: Boolean, entry: FocusRequester?): Modifier {
-    val own = remember { FocusRequester() }
-    return this.focusRequester(if (isEntry && entry != null) entry else own)
+private fun Modifier.listItemFocus(h: ListFocus, index: Int): Modifier {
+    val requester = remember(h, index) { h.requesters.getOrPut(index) { FocusRequester() } }
+    return this
+        .focusRequester(requester)
+        .onFocusChanged {
+            if (it.hasFocus) {
+                h.focusedIndex = index
+                h.settled = true
+            }
+        }
 }
 
 /**
- * TV 面板列间导航: 左右键直接跳到相邻列的入口项, 不依赖 Compose 的二维焦点搜索
- * (并排的多个懒列表里该搜索会找不到相邻列). 目标列没有入口项 (空 / 未组合) 时放行默认行为.
+ * TV 面板列内 / 列间导航 (挂在 LazyColumn 上, preview 阶段接管方向键):
+ *  - 上 / 下: 目标 = 当前位置 ∓ 1, 目标不在可视区先滚动, 组合出来后再请求焦点; 列首 / 列尾吞掉按键.
+ *  - 左 / 右: 直接跳到相邻列的入口项; 相邻列没有可聚焦项时放行默认行为.
  */
-private fun Modifier.columnNav(left: FocusRequester?, right: FocusRequester?): Modifier =
-    this.onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        val target = when (event.nativeKeyEvent.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> left
-            KeyEvent.KEYCODE_DPAD_RIGHT -> right
-            else -> null
-        } ?: return@onPreviewKeyEvent false
-        try {
-            target.requestFocus()
-        } catch (_: IllegalStateException) {
-            false
+@Composable
+private fun Modifier.panelListNav(
+    state: LazyListState,
+    h: ListFocus,
+    itemCount: Int,
+    left: ListFocus?,
+    right: ListFocus?,
+): Modifier {
+    val scope = rememberCoroutineScope()
+    val count by rememberUpdatedState(itemCount)
+    return this.onPreviewKeyEvent { event ->
+        val code = event.nativeKeyEvent.keyCode
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val target = (if (code == KeyEvent.KEYCODE_DPAD_LEFT) left else right)
+                    ?: return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                target.requestEntry()
+            }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+                val from = h.focusedIndex
+                val total = count
+                if (from < 0 || from >= total) return@onPreviewKeyEvent false
+                val target = if (down) from + 1 else from - 1
+                // 列首 / 列尾: 吞掉, 避免默认搜索把焦点带到别处.
+                if (target < 0 || target >= total) return@onPreviewKeyEvent true
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                if (h.moving) return@onPreviewKeyEvent true
+                h.moving = true
+                scope.launch {
+                    try {
+                        val info = state.layoutInfo
+                        val ti = info.visibleItemsInfo.firstOrNull { it.index == target }
+                        if (ti == null) {
+                            val fi = info.visibleItemsInfo.firstOrNull { it.index == from }
+                            if (fi != null) state.animateScrollBy(if (down) fi.size.toFloat() else -fi.size.toFloat())
+                            if (state.layoutInfo.visibleItemsInfo.none { it.index == target }) {
+                                state.scrollToItem(target)
+                            }
+                        } else {
+                            val start = info.viewportStartOffset
+                            val end = info.viewportEndOffset
+                            val delta = when {
+                                ti.offset < start -> (ti.offset - start).toFloat()
+                                ti.offset + ti.size > end -> (ti.offset + ti.size - end).toFloat()
+                                else -> 0f
+                            }
+                            if (delta != 0f) state.animateScrollBy(delta)
+                        }
+                        repeat(8) {
+                            withFrameNanos { }
+                            val ok = try {
+                                h.requesters[target]?.requestFocus() == true
+                            } catch (_: IllegalStateException) {
+                                false
+                            }
+                            if (ok) return@launch
+                        }
+                    } finally {
+                        h.moving = false
+                    }
+                }
+                true
+            }
+            else -> false
         }
     }
+}
 
 @Composable
 private fun GroupList(
@@ -459,25 +553,27 @@ private fun GroupList(
     onPasswordNeeded: (Int) -> Unit,
     autofocusSelected: Boolean = false,
     autofocusToken: Any? = null,
-    entry: FocusRequester? = null,
-    navRight: FocusRequester? = null,
+    focus: ListFocus? = null,
+    navRight: ListFocus? = null,
 ) {
-    val entryGroup = (groups.firstOrNull { it.groupIndex == selectedGroupIndex } ?: groups.firstOrNull())?.groupIndex
+    focus?.entryIndex = maxOf(0, groups.indexOfFirst { it.groupIndex == selectedGroupIndex })
     val groupState = rememberLazyListState(
         initialFirstVisibleItemIndex = maxOf(0, groups.indexOfFirst { it.groupIndex == selectedGroupIndex } - 3),
     )
     LazyColumn(
         state = groupState,
-        modifier = Modifier.fillMaxSize().columnNav(left = null, right = navRight),
+        modifier = Modifier.fillMaxSize().then(
+            if (focus != null) Modifier.panelListNav(groupState, focus, groups.size, left = null, right = navRight) else Modifier
+        ),
         contentPadding = PaddingValues(4.dp),
     ) {
-        items(groups, key = { it.groupIndex }) { g ->
+        itemsIndexed(groups, key = { _, g -> g.groupIndex }) { pos, g ->
             LiveListItem(
-                modifier = Modifier.entryFocus(g.groupIndex == entryGroup, entry),
+                modifier = if (focus != null) Modifier.listItemFocus(focus, pos) else Modifier,
                 text = g.groupName,
                 selected = g.groupIndex == selectedGroupIndex,
                 large = large,
-                autofocus = autofocusSelected && g.groupIndex == selectedGroupIndex,
+                autofocus = autofocusSelected && g.groupIndex == selectedGroupIndex && focus?.settled != true,
                 autofocusToken = autofocusToken,
                 onClick = {
                     if (vm.needPassword(g.groupIndex)) {
@@ -498,14 +594,13 @@ private fun ChannelList(
     selectedChannelIndex: Int,
     autofocusSelected: Boolean = false,
     autofocusToken: Any? = null,
-    entry: FocusRequester? = null,
-    navLeft: FocusRequester? = null,
-    navRight: FocusRequester? = null,
+    focus: ListFocus? = null,
+    navLeft: ListFocus? = null,
+    navRight: ListFocus? = null,
 ) {
     val selectedGroupIndex by vm.selectedGroupIndex.collectAsStateWithLifecycle()
     val channels = vm.channelsOf(selectedGroupIndex)
-    val entryChannel = (channels.firstOrNull { it.channelIndex == selectedChannelIndex }
-        ?: channels.firstOrNull())?.channelIndex
+    focus?.entryIndex = maxOf(0, channels.indexOfFirst { it.channelIndex == selectedChannelIndex })
     // 已选频道在长列表靠后时, 懒列表里它根本没有被组合, autofocus 不会发生 -> 面板里没有任何焦点,
     // 方向键无法移动. 先把列表滚到已选频道附近, 让该项被组合后再 autofocus.
     val channelState = rememberLazyListState(
@@ -524,17 +619,19 @@ private fun ChannelList(
     }
     LazyColumn(
         state = channelState,
-        modifier = Modifier.fillMaxSize().columnNav(left = navLeft, right = navRight),
+        modifier = Modifier.fillMaxSize().then(
+            if (focus != null) Modifier.panelListNav(channelState, focus, channels.size, left = navLeft, right = navRight) else Modifier
+        ),
         contentPadding = PaddingValues(4.dp),
     ) {
-        items(channels, key = { it.channelNum }) { c ->
+        itemsIndexed(channels, key = { _, c -> c.channelNum }) { pos, c ->
             LiveListItem(
-                modifier = Modifier.entryFocus(c.channelIndex == entryChannel, entry),
+                modifier = if (focus != null) Modifier.listItemFocus(focus, pos) else Modifier,
                 num = "${c.channelNum}",
                 text = c.channelName,
                 selected = c.channelIndex == selectedChannelIndex,
                 large = large,
-                autofocus = autofocusSelected && c.channelIndex == selectedChannelIndex,
+                autofocus = autofocusSelected && c.channelIndex == selectedChannelIndex && focus?.settled != true,
                 autofocusToken = autofocusToken,
                 onClick = { vm.clickLiveChannel(c.channelIndex) },
             )
@@ -548,8 +645,8 @@ private fun SourceList(
     large: Boolean,
     currentChannel: LiveChannelItem?,
     scrollToSelected: Boolean = false,
-    entry: FocusRequester? = null,
-    navLeft: FocusRequester? = null,
+    focus: ListFocus? = null,
+    navLeft: ListFocus? = null,
 ) {
     if (currentChannel == null) return
     // currentChannel 是同一个可变实例, 点击线路/左右键换源/超时自动换源改 sourceIndex
@@ -559,6 +656,7 @@ private fun SourceList(
     // LazyColumn 的内容闭包捕获的 currentChannel 是同一实例, 会被 Compose 记忆而不重新执行,
     // 条目里读到的 sourceIndex (非 State) 就停在旧值, 高亮不更新 (手机/平板常驻列表尤其明显).
     val playingSource = remember(sourceTick, currentChannel) { currentChannel.sourceIndex }
+    focus?.entryIndex = playingSource.coerceAtLeast(0)
     val state = rememberLazyListState(
         initialFirstVisibleItemIndex = maxOf(0, playingSource - 3),
     )
@@ -568,12 +666,14 @@ private fun SourceList(
     }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().columnNav(left = navLeft, right = null),
+        modifier = Modifier.fillMaxSize().then(
+            if (focus != null) Modifier.panelListNav(state, focus, currentChannel.sourceNum, left = navLeft, right = null) else Modifier
+        ),
         contentPadding = PaddingValues(4.dp),
     ) {
         items(currentChannel.sourceNum) { i ->
             LiveListItem(
-                modifier = Modifier.entryFocus(i == playingSource, entry),
+                modifier = if (focus != null) Modifier.listItemFocus(focus, i) else Modifier,
                 text = currentChannel.channelSourceNames.getOrElse(i) { "源${i + 1}" },
                 selected = i == playingSource,
                 large = large,
@@ -974,9 +1074,17 @@ private fun BoxScope.TvChannelPanel(
     refocusToken: Int = 0,
 ) {
     // 面板入口焦点: 有已选频道 -> 频道; 否则 (换组后 / 尚未选台) -> 已选分组, 保证面板里总有焦点.
-    val groupEntry = remember { FocusRequester() }
-    val channelEntry = remember { FocusRequester() }
-    val sourceEntry = remember { FocusRequester() }
+    val groupFocus = remember { ListFocus() }
+    val channelFocus = remember { ListFocus() }
+    val sourceFocus = remember { ListFocus() }
+    // 找回令牌变化 (焦点掉回了根节点): 在子列表组合之前复位 settled, 让入口项重新自动对焦.
+    val seenToken = remember { intArrayOf(refocusToken) }
+    if (seenToken[0] != refocusToken) {
+        seenToken[0] = refocusToken
+        groupFocus.settled = false
+        channelFocus.settled = false
+        sourceFocus.settled = false
+    }
     val hasSelectedChannel = selectedChannelIndex >= 0 &&
         vm.channelsOf(selectedGroupIndex).any { it.channelIndex == selectedChannelIndex }
     // 换源 tick: 面板开着时线路标题 "(x/y)" 也要跟着刷新 (currentChannel 实例不变).
@@ -1018,8 +1126,8 @@ private fun BoxScope.TvChannelPanel(
                         onPasswordNeeded = onPasswordNeeded,
                         autofocusSelected = !hasSelectedChannel,
                         autofocusToken = refocusToken,
-                        entry = groupEntry,
-                        navRight = channelEntry,
+                        focus = groupFocus,
+                        navRight = channelFocus,
                     )
                 }
             }
@@ -1034,9 +1142,9 @@ private fun BoxScope.TvChannelPanel(
                     selectedChannelIndex = selectedChannelIndex,
                     autofocusSelected = true,
                     autofocusToken = refocusToken,
-                    entry = channelEntry,
-                    navLeft = groupEntry,
-                    navRight = sourceEntry,
+                    focus = channelFocus,
+                    navLeft = groupFocus,
+                    navRight = sourceFocus,
                 )
             }
         }
@@ -1057,8 +1165,8 @@ private fun BoxScope.TvChannelPanel(
                     large = true,
                     currentChannel = currentChannel,
                     scrollToSelected = true,
-                    entry = sourceEntry,
-                    navLeft = channelEntry,
+                    focus = sourceFocus,
+                    navLeft = channelFocus,
                 )
             }
         }
