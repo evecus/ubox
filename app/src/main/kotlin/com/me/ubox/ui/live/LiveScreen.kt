@@ -845,11 +845,11 @@ private fun TvLiveLayout(
     val rootFocus = remember { FocusRequester() }
     // 频道面板 3 秒无操作自动收起; 面板内任何按键都重置计时 (onPoke), 避免翻列表翻到一半被收走.
     var panelTick by remember { mutableStateOf(0) }
-    // 面板内是否有焦点 / 焦点找回令牌: 焦点掉回外层画面节点时 (例如没有已选频道、
-    // 或焦点所在条目被回收), 方向键无法移入面板 -> 按键时触发重新对焦.
-    var panelHasFocus by remember { mutableStateOf(false) }
+    // 焦点找回: 面板开着但焦点落在外层画面节点自身 (例如没有已选频道、或焦点所在条目被回收)
+    // 时, 方向键无法移入面板 -> 此时按方向键触发重新对焦. 只在"焦点就在根节点上"时才介入,
+    // 焦点在面板内任何条目上都不拦截, 保证同列上下 / 跨列移动走默认逻辑.
+    var rootFocused by remember { mutableStateOf(false) }
     var refocusTick by remember { mutableStateOf(0) }
-    LaunchedEffect(tvPanel) { if (!tvPanel) panelHasFocus = false }
     LaunchedEffect(tvPanel, panelTick) {
         if (tvPanel) {
             delay(3000)
@@ -875,6 +875,7 @@ private fun TvLiveLayout(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(rootFocus)
+            .onFocusChanged { rootFocused = it.isFocused }
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (tvPanel) {
@@ -886,7 +887,7 @@ private fun TvLiveLayout(
                         if (event.type == KeyEventType.KeyUp) vm.hideTvPanel()
                         return@onPreviewKeyEvent true
                     }
-                    if (!panelHasFocus && event.type == KeyEventType.KeyDown) {
+                    if (rootFocused && event.type == KeyEventType.KeyDown) {
                         when (event.nativeKeyEvent.keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -944,7 +945,6 @@ private fun TvLiveLayout(
                 onPasswordNeeded = onPasswordNeeded,
                 onPoke = { panelTick++ },
                 refocusToken = refocusTick,
-                onPanelFocusChange = { panelHasFocus = it },
             )
         }
     }
@@ -972,7 +972,6 @@ private fun BoxScope.TvChannelPanel(
     onPasswordNeeded: (Int) -> Unit,
     onPoke: () -> Unit = {},
     refocusToken: Int = 0,
-    onPanelFocusChange: (Boolean) -> Unit = {},
 ) {
     // 面板入口焦点: 有已选频道 -> 频道; 否则 (换组后 / 尚未选台) -> 已选分组, 保证面板里总有焦点.
     val groupEntry = remember { FocusRequester() }
@@ -990,7 +989,6 @@ private fun BoxScope.TvChannelPanel(
             .fillMaxHeight()
             .width(TV_PANEL_WIDTH)
             .background(Color(0xE6101418))
-            .onFocusChanged { onPanelFocusChange(it.hasFocus) }
             // 面板内任何按键都重置自动收起计时 (preview 阶段拦截, 不影响子节点处理).
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) onPoke()
