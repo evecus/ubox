@@ -83,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.me.ubox.danmaku.DanmuSettings
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -461,13 +462,13 @@ private fun SmallLayout(
 
     // 剧集网格列数 (对照 NovaTV refreshList: 按最长集名自适应 2~6 列).
     val maxChars = remember(g) { g?.eps?.maxOfOrNull { it.length } ?: 0 }
-    // 格子缩小后每行可放更多 (与 40dp 高的胶囊按钮协调): 最多 10 列.
+    // 剧集格放大后 (56dp 高 / 20sp 字) 每行列数相应减少: 最多 8 列.
     val cols = when {
-        maxChars <= 5 -> 10
-        maxChars <= 8 -> 8
-        maxChars <= 12 -> 6
-        maxChars <= 16 -> 4
-        else -> 3
+        maxChars <= 5 -> 8
+        maxChars <= 8 -> 6
+        maxChars <= 12 -> 4
+        maxChars <= 16 -> 3
+        else -> 2
     }
     val gridState = rememberLazyGridState()
     // 当前播放集变化 / 换线路 / 切正倒序: 自动翻到所在分页 (对照 NovaTV 选中集定位).
@@ -578,10 +579,10 @@ private fun SmallLayout(
         Spacer(Modifier.height(10.dp))
         // ===== 源 / 线路标签 (对照 NovaTV mGridViewFlag) =====
         if (groups.size > 1) {
-            LazyRow(modifier = Modifier.padding(horizontal = 50.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(modifier = Modifier.padding(horizontal = 50.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(groups) { i, it ->
-                    TvFocusable(onTap = { vm.selectFlag(i) }, radius = 8.dp, focusScale = 1.0f) {
-                        FlagChip(name = it.flag, selected = i == flagIndex, onClick = { vm.selectFlag(i) }, interactive = false)
+                    TvFocusable(onTap = { vm.selectFlag(i) }, radius = 10.dp, focusScale = 1.0f) {
+                        FlagChip(name = it.flag, selected = i == flagIndex, onClick = { vm.selectFlag(i) }, interactive = false, large = true)
                     }
                 }
             }
@@ -591,8 +592,8 @@ private fun SmallLayout(
         if (paged) {
             Row(modifier = Modifier.padding(horizontal = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                 NovaChip(if (reverse) "倒序" else "正序", false) { reverse = !reverse }
-                Spacer(Modifier.width(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.width(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed((0 until pageCount).toList()) { p, _ ->
                         val s = p * PAGE_SIZE + 1
                         val e = minOf((p + 1) * PAGE_SIZE, total)
@@ -621,8 +622,8 @@ private fun SmallLayout(
                     columns = GridCells.Fixed(cols),
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 50.dp, vertical = 6.dp),
                     contentPadding = PaddingValues(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(pageItems) { _, realIdx ->
                         val sel = realIdx == epIndex
@@ -683,8 +684,8 @@ private fun NovaChip(label: String, selected: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     TvFocusable(
         onTap = onClick,
-        modifier = Modifier.height(40.dp),
-        radius = 18.dp,
+        modifier = Modifier.height(54.dp),
+        radius = 27.dp,
         borderColor = Color.White,
         showBorder = true,
         onFocusChanged = { focused = it },
@@ -692,11 +693,11 @@ private fun NovaChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(18.dp))
-                .padding(horizontal = 14.dp),
+                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(27.dp))
+                .padding(horizontal = 22.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1)
+            Text(label, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, maxLines = 1)
         }
     }
 }
@@ -710,8 +711,8 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
     var focused by remember { mutableStateOf(false) }
     TvFocusable(
         onTap = onClick,
-        modifier = Modifier.fillMaxWidth().height(40.dp),
-        radius = 8.dp,
+        modifier = Modifier.fillMaxWidth().height(58.dp),
+        radius = 10.dp,
         borderColor = Color.White,
         showBorder = true,
         onFocusChanged = { focused = it },
@@ -719,11 +720,11 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-                .padding(horizontal = 4.dp),
+                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
+                .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -769,6 +770,9 @@ private fun FullscreenPlayer(
 
     // 暂停 (非加载 / 缓冲 / 出错的静帧): 控制层常驻显示, 不自动收起; 恢复播放后重新计时.
     val paused = !playing && !loading && !buffering && error.isEmpty()
+    // 弹幕开关按钮文案随状态切换 (订阅 revision 以便设置变化时重组).
+    val danmuRevision by DanmuSettings.revision.collectAsStateWithLifecycle()
+    val danmuOpen = DanmuSettings.open.also { danmuRevision }
     LaunchedEffect(Unit) { ui.hideOverlay() }
     LaunchedEffect(paused) {
         if (paused) {
@@ -952,11 +956,21 @@ private fun FullscreenPlayer(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    // 暂停 / 播放: 正在播放 (含缓冲 / 加载中) 显示"暂停", 已暂停显示"播放".
+                    // 控制层出现时默认聚焦这里, 暂停后一键即可恢复播放.
+                    val showPause = playing || buffering || loading
+                    TvButton(
+                        label = if (showPause) "暂停" else "播放",
+                        icon = if (showPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        autofocus = true,
+                        height = 48.dp,
+                        fontSize = 16,
+                        onTap = { if (showPause) vm.pause() else vm.play(); ui.poke() },
+                    )
                     if (hasNext) {
                         TvButton(
                             label = "下一集",
                             icon = Icons.Filled.SkipNext,
-                            autofocus = true,
                             height = 48.dp,
                             fontSize = 16,
                             onTap = { vm.playNext(); ui.poke() },
@@ -1002,7 +1016,7 @@ private fun FullscreenPlayer(
                         onTap = onSkip,
                     )
                     TvButton(
-                        label = "弹幕开关",
+                        label = if (danmuOpen) "弹幕关" else "弹幕开",
                         height = 48.dp,
                         fontSize = 16,
                         onTap = { vm.toggleDanmu(); ui.poke() },

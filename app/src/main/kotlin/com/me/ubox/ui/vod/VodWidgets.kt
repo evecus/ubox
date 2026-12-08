@@ -60,25 +60,32 @@ internal fun MetaLine(label: String, value: String) {
 
 /** 源 (线路) 标签: 选中 = 蓝字 + 蓝色下划线 (对照 NovaBox item_series_flag). */
 @Composable
-internal fun FlagChip(name: String, selected: Boolean, onClick: () -> Unit, interactive: Boolean = true) {
+internal fun FlagChip(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    interactive: Boolean = true,
+    // TV 详情页的源标签: 放大字号与点击 / 聚焦区域.
+    large: Boolean = false,
+) {
     Column(
         modifier = Modifier
             .then(if (interactive) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = if (large) 18.dp else 10.dp, vertical = if (large) 8.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = name,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontWeight = if (selected) FontWeight.Bold else null,
-            fontSize = 15.sp,
+            fontSize = if (large) 21.sp else 15.sp,
             maxLines = 1,
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(if (large) 5.dp else 3.dp))
         Box(
             modifier = Modifier
-                .height(3.dp)
-                .width(28.dp)
+                .height(if (large) 4.dp else 3.dp)
+                .width(if (large) 40.dp else 28.dp)
                 .background(
                     if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     RoundedCornerShape(2.dp),
@@ -468,7 +475,7 @@ internal fun BoxScope.FullscreenControls(
                 FsIconButton(icon = Icons.Filled.SkipNext, desc = "下一集", onClick = onNext)
             }
             FsTextButton(
-                text = if (danmuOpen) "弹幕开关 开" else "弹幕开关 关",
+                text = if (danmuOpen) "弹幕关" else "弹幕开",
                 selected = danmuOpen,
                 onClick = onToggleDanmu,
             )
