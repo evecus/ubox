@@ -873,6 +873,10 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
  */
 val LocalLiveDarkSurface = compositionLocalOf { false }
 
+/** 视频分辨率文案: 1920×1080; 宽高未知 (<=0) 时返回空串. */
+fun resolutionText(width: Int, height: Int): String =
+    if (width > 0 && height > 0) "$width×$height" else ""
+
 /** 直播列表项 (对照原版 item_live_channel + shape_live_focus + LiveChannelItemAdapter 配色). */
 @Composable
 fun LiveListItem(

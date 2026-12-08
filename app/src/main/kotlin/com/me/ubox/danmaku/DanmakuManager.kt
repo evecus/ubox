@@ -61,6 +61,13 @@ object DanmakuManager {
 
     private var lastPosMs = -1L
 
+    /**
+     * 非正常播放 (缓冲 / 加载 / 播放出错) 时隐藏弹幕: 只有视频正常播放 (含用户主动暂停的静帧)
+     * 才显示. 仅影响显示, 不动弹幕数据与库时间轴.
+     */
+    @Volatile
+    private var suppressed = false
+
     @Volatile
     private var loadSeq = 0
 
@@ -110,6 +117,7 @@ object DanmakuManager {
 
     /** 播放页退出: 无条件解除视图引用. */
     fun detachAll() {
+        suppressed = false
         view = null
         prepared = false
         started = false
@@ -126,7 +134,7 @@ object DanmakuManager {
         return try {
             v.release()
             v.prepare(NovaDanmakuParser(list), context)
-            v.visibility = View.VISIBLE
+            applyVisibility(v)
             prepared = true
             started = false
             lastPosMs = -1
@@ -300,19 +308,32 @@ object DanmakuManager {
             seeked -> {
                 v.seekTo(positionMs)
                 if (playing) {
-                    v.visibility = View.VISIBLE
+                    applyVisibility(v)
                     v.start(positionMs)
                     started = true
                 }
                 lastPosMs = positionMs
             }
             !started && playing -> {
-                v.visibility = View.VISIBLE
+                applyVisibility(v)
                 v.start(positionMs)
                 started = true
                 lastPosMs = positionMs
             }
         }
+    }
+
+    /** 设置"非正常播放"标志 (缓冲 / 加载 / 出错 = true), 立即刷新显示状态. 可在任意线程调用. */
+    fun setSuppressed(value: Boolean) {
+        if (suppressed == value) return
+        suppressed = value
+        val v = view ?: return
+        val apply = { if (view === v && prepared) applyVisibility(v) }
+        if (isMainThread()) apply() else v.post { apply() }
+    }
+
+    private fun applyVisibility(v: DanmakuView) {
+        v.visibility = if (suppressed) View.INVISIBLE else View.VISIBLE
     }
 
     fun setPlaying(playing: Boolean) {

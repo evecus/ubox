@@ -388,6 +388,7 @@ internal fun BoxScope.MiniControls(
 @Composable
 internal fun BoxScope.FullscreenControls(
     title: String,
+    resolution: String = "",
     positionMs: Long,
     playPosMs: Long,
     durationMs: Long,
@@ -426,8 +427,17 @@ internal fun BoxScope.FullscreenControls(
             overflow = TextOverflow.Ellipsis,
             fontSize = 16.sp,
             fontWeight = FontWeight.W500,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = false),
         )
+        // 分辨率: 跟随控制层一起显示 / 消失.
+        if (resolution.isNotEmpty()) {
+            Text(
+                text = resolution,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 10.dp, end = 8.dp),
+            )
+        }
     }
     // 底栏
     Column(

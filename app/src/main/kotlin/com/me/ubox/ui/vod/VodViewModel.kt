@@ -173,16 +173,23 @@ class VodViewModel(
         return if (n.isNullOrEmpty()) "第${index + 1}集" else n
     }
 
+    /** 缓冲 / 加载 / 出错时隐藏弹幕, 只有正常播放 (含用户主动暂停) 才显示. */
+    private fun syncDanmakuSuppress() {
+        DanmakuManager.setSuppressed(_buffering.value || _loading.value || _error.value.isNotEmpty())
+    }
+
     /** 内核事件 → 界面状态 (换内核时挂到新实例上, 所以单独提出来). */
     private val engineListener = object : PlayerListener {
         override fun onPlayingChanged(playing: Boolean) {
             _playing.value = playing
             DanmakuManager.setPlaying(playing)
+            syncDanmakuSuppress()
         }
 
         override fun onBuffering(buffering: Boolean) {
             _buffering.value = buffering
             DanmakuManager.setBuffering(buffering)
+            syncDanmakuSuppress()
         }
 
         override fun onReady() {
@@ -202,6 +209,7 @@ class VodViewModel(
         override fun onError(code: Int, message: String) {
             _loading.value = false
             _error.value = message
+            syncDanmakuSuppress()
         }
 
         override fun onVideoSize(width: Int, height: Int, pixelRatio: Float, rotationDegrees: Int) {
@@ -564,6 +572,7 @@ class VodViewModel(
                 _durationMs.value = dur
                 _bufferedMs.value = engine.bufferedPosition
                 checkSkipEnd(pos, dur)
+                syncDanmakuSuppress()
                 DanmakuManager.syncPosition(pos, engine.isPlaying)
                 maybeSaveProgress(pos)
             }

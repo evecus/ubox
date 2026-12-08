@@ -125,6 +125,30 @@ class LiveViewModel : ViewModel() {
     private val _videoAspectRatio = MutableStateFlow(0f)
     val videoAspectRatio: StateFlow<Float> = _videoAspectRatio.asStateFlow()
 
+    /**
+     * 分辨率提示文案 (如 1920×1080), 空串 = 不显示. 内核上报新流的分辨率时出现, 3 秒后自动消失;
+     * 切台 / 换源时先清空, 避免短暂显示上一路流的旧分辨率.
+     */
+    private val _resolutionLabel = MutableStateFlow("")
+    val resolutionLabel: StateFlow<String> = _resolutionLabel.asStateFlow()
+    private var resolutionJob: Job? = null
+
+    private fun showResolution(width: Int, height: Int) {
+        val text = com.me.ubox.ui.components.resolutionText(width, height)
+        if (text.isEmpty()) return
+        _resolutionLabel.value = text
+        resolutionJob?.cancel()
+        resolutionJob = viewModelScope.launch {
+            delay(3000)
+            _resolutionLabel.value = ""
+        }
+    }
+
+    private fun clearResolution() {
+        resolutionJob?.cancel()
+        _resolutionLabel.value = ""
+    }
+
     private var initialized = false
 
     /** 内核事件 → 界面状态. */
@@ -170,6 +194,7 @@ class LiveViewModel : ViewModel() {
                 val dw = if (rotated) height else width
                 val dh = if (rotated) width else height
                 _videoAspectRatio.value = dw.toFloat() * ratio / dh
+                showResolution(dw, dh)
             }
         }
 
@@ -319,6 +344,7 @@ class LiveViewModel : ViewModel() {
         changeSourceTimes = 0
         _videoMounted.value = true
         showBadge(item.channelName)
+        clearResolution()
         cancelTimers()
         openMedia(item)
         return true

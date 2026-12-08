@@ -92,6 +92,7 @@ import com.me.ubox.data.Site
 import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
 import com.me.ubox.ui.components.KeepScreenOnEffect
+import com.me.ubox.ui.components.resolutionText
 import com.me.ubox.ui.components.TvButton
 import com.me.ubox.ui.components.TvDialogButton
 import com.me.ubox.ui.components.TvFocusable
@@ -766,10 +767,18 @@ private fun FullscreenPlayer(
     val overlay = ui.overlay || error.isNotEmpty()
     val rootFocus = remember { FocusRequester() }
 
+    // 暂停 (非加载 / 缓冲 / 出错的静帧): 控制层常驻显示, 不自动收起; 恢复播放后重新计时.
+    val paused = !playing && !loading && !buffering && error.isEmpty()
     LaunchedEffect(Unit) { ui.hideOverlay() }
-    // 3 秒无操作自动收起控制层 (弹层打开时不计时).
-    LaunchedEffect(ui.overlay, ui.overlayTick, anyDialog) {
-        if (ui.overlay && !anyDialog) {
+    LaunchedEffect(paused) {
+        if (paused) {
+            delay(300) // 去抖: 排除换集 / seek 时一瞬间的非播放状态
+            ui.showOverlay()
+        }
+    }
+    // 3 秒无操作自动收起控制层 (弹层打开时、暂停时不计时).
+    LaunchedEffect(ui.overlay, ui.overlayTick, anyDialog, paused) {
+        if (ui.overlay && !anyDialog && !paused) {
             delay(3000)
             ui.hideOverlay()
         }
@@ -918,8 +927,18 @@ private fun FullscreenPlayer(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontSize = 18.sp,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                // 分辨率: 跟随控制层一起显示 / 消失.
+                val resText = resolutionText(vw, vh)
+                if (resText.isNotEmpty()) {
+                    Text(
+                        text = resText,
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
             }
             // 底栏: 精简按钮行 + 进度条
             Column(

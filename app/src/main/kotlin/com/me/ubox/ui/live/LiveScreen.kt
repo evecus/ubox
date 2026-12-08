@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -276,6 +277,7 @@ private fun LiveVideo(
     val noSource by vm.noSource.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
+    val resolution by vm.resolutionLabel.collectAsStateWithLifecycle()
 
     Box(modifier = modifier.background(Color.Black)) {
         if (videoMounted) {
@@ -307,6 +309,19 @@ private fun LiveVideo(
             )
         }
         // 右上角频道名称角标已移除 (需求: 右上角永远不显示频道名称).
+        // 左上角分辨率: 切台 / 换源后新流的分辨率到达时显示 3 秒.
+        if (resolution.isNotEmpty()) {
+            Text(
+                text = resolution,
+                color = Color.White,
+                fontSize = if (tv) 18.sp else 12.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(if (tv) 24.dp else 8.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = if (tv) 12.dp else 8.dp, vertical = if (tv) 5.dp else 3.dp),
+            )
+        }
     }
 }
 

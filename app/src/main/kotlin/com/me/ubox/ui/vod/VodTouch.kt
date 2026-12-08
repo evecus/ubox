@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.data.PlayUrl
 import com.me.ubox.ui.components.VideoSurfaceView
+import com.me.ubox.ui.components.resolutionText
 import com.me.ubox.ui.player.BoostIndicator
 import com.me.ubox.ui.player.DanmakuLayer
 import com.me.ubox.ui.player.EpisodePanel
@@ -122,6 +123,14 @@ internal fun VodTouchScreen(
     var previewMs by remember { mutableStateOf<Long?>(null) }
     var showEpisodes by remember { mutableStateOf(false) }
 
+    // 暂停 (非加载 / 缓冲 / 出错的静帧): 显示控制层 (自动隐藏已要求 playing, 暂停时不会收起).
+    val paused = !playing && !loading && !buffering && error.isEmpty()
+    LaunchedEffect(paused) {
+        if (paused) {
+            delay(300) // 去抖: 排除换集 / seek 时一瞬间的非播放状态
+            ui.showOverlay()
+        }
+    }
     // 控制层自动隐藏: 统一 3 秒; 选集侧栏打开时不计时.
     LaunchedEffect(ui.overlay, ui.overlayTick, playing, fullscreen, showEpisodes) {
         if (ui.overlay && playing && !showEpisodes) {
@@ -215,6 +224,7 @@ internal fun VodTouchScreen(
                         if (fullscreen) {
                             FullscreenControls(
                                 title = title,
+                                resolution = resolutionText(vw, vh),
                                 positionMs = previewMs ?: positionMs,
                                 playPosMs = positionMs,
                                 durationMs = durationMs,
