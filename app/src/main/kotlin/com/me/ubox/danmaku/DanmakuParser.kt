@@ -305,7 +305,7 @@ object DanmakuParser {
 
     private suspend fun resolveContent(source: String, isCancelled: () -> Boolean): String {
         if (isCancelled()) return ""
-        val bytes = Http.getBytes(source) ?: return ""
+        val bytes = Http.getBytes(source, long = true) ?: return ""
         if (bytes.isEmpty() || isCancelled()) return ""
         return decodeBody(bytes)
     }

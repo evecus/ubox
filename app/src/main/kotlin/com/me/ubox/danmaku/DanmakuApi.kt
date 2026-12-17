@@ -52,6 +52,8 @@ object DanmakuApi {
     /** 与 UBox BUILTIN_MAX_RETRY / 1500ms * (retry + 1) 对齐. */
     private const val MAX_RETRY = 2
     private const val RETRY_BASE_DELAY_MS = 1500L
+    private const val COMMENT_MAX_RETRY = 3
+    private const val COMMENT_RETRY_DELAY_MS = 2000L
 
     /** 集数查询模式: 先带数字, 再不带. */
     private const val QUERY_NUMBER = 0
@@ -187,7 +189,7 @@ object DanmakuApi {
     /** 带重试的 comment 拉取 (对齐 UBox loadBuiltinComment 的重试路径). */
     private suspend fun loadBuiltinComment(base: String, episodeId: String, seq: Int): String? {
         return try {
-            val body = getWithRetry("$base/api/v2/comment/$episodeId?format=json")
+            val body = getCommentWithRetry("$base/api/v2/comment/$episodeId?format=json")
             if (seq != searchSeq) return null
             val xml = commentJsonToXml(body)
             xml.ifEmpty { null }
@@ -224,15 +226,35 @@ object DanmakuApi {
         }
     }
 
+    /** [loadSearchResult] 的结果: [source] 非空 = 成功; 否则 [error] 是给用户看的中文原因. */
+    class LoadOutcome(val source: String, val error: String = "")
+
     /** 加载云搜中用户选中的条目: 内置条目需再取 comment JSON 转 xml, 自定义条目本身就是可用地址. */
-    suspend fun loadSearchResult(result: DanmuSearchResult): String {
-        if (result.url.trim().isEmpty()) return ""
-        if (!result.builtIn) return result.url
+    suspend fun loadSearchResult(result: DanmuSearchResult): LoadOutcome {
+        if (result.url.trim().isEmpty()) return LoadOutcome("", "弹幕地址为空")
+        if (!result.builtIn) return LoadOutcome(result.url)
         return try {
-            commentJsonToXml(getWithRetry(result.url))
-        } catch (_: Exception) {
-            ""
+            val xml = commentJsonToXml(getCommentWithRetry(result.url))
+            if (xml.isEmpty()) LoadOutcome("", "弹幕服务器返回的弹幕为空") else LoadOutcome(xml)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadOutcome("", loadErrorText(e))
         }
+    }
+
+    /** 弹幕下载失败原因 -> 简短中文. */
+    private fun loadErrorText(e: Exception): String {
+        if (e is Http.HttpFailure) {
+            return when {
+                e.code == 0 -> "弹幕服务器返回空内容"
+                e.code == 404 -> "弹幕不存在 (404)"
+                e.code in 500..599 -> "弹幕服务器出错 (${e.code}), 请稍后重试"
+                else -> "弹幕服务器返回异常 (${e.code})"
+            }
+        }
+        if (e is java.io.InterruptedIOException) return "下载弹幕超时, 网络较慢, 请稍后重试"
+        return "弹幕下载失败: " + com.me.ubox.ui.ErrorText.of(e, "网络异常")
     }
 
     // ---------------- HTTP ----------------
@@ -247,6 +269,28 @@ object DanmakuApi {
             } catch (e: Exception) {
                 if (retry >= MAX_RETRY) throw e
                 delay(RETRY_BASE_DELAY_MS * (retry + 1))
+                retry++
+            }
+        }
+    }
+
+    /**
+     * 弹幕正文 (几 MB) 专用: 长超时 + 更多重试, 退避 2s * (n+1).
+     * 线路差时单次下载可能中途超时, 多给几次机会; 异常原样抛出, 由调用方翻译成具体原因.
+     */
+    private suspend fun getCommentWithRetry(url: String): String {
+        var retry = 0
+        while (true) {
+            try {
+                return Http.getTextLongOrThrow(url)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 4xx (除 408/429) 重试没有意义, 直接失败.
+                val code = (e as? Http.HttpFailure)?.code ?: 0
+                val fatal = code in 400..499 && code != 408 && code != 429
+                if (fatal || retry >= COMMENT_MAX_RETRY) throw e
+                delay(COMMENT_RETRY_DELAY_MS * (retry + 1))
                 retry++
             }
         }

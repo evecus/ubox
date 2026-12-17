@@ -27,6 +27,33 @@ object Http {
         .followSslRedirects(true)
         .build()
 
+    /**
+     * 大体积下载专用 (弹幕 comment JSON 常有几 MB): 线路差 / 服务端要现抓数据时, 默认 20s 读超时太短.
+     * 读超时放宽到 90s (服务端迟迟不出首字节也能等), 整个请求总时限 4 分钟兜底.
+     */
+    private val longClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .callTimeout(240, TimeUnit.SECONDS)
+        .build()
+
+    /** 非 2xx / 空内容: 带原因抛出, 上层据此给出具体中文提示 (而不是统一"失败"). */
+    class HttpFailure(val code: Int, message: String) : java.io.IOException(message)
+
+    /** 大体积 GET, 失败抛 [HttpFailure] / IOException (不吞异常). */
+    suspend fun getTextLongOrThrow(
+        url: String,
+        ua: String = DEFAULT_UA,
+    ): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("User-Agent", ua).get().build()
+        longClient.newCall(request).execute().use { resp ->
+            if (resp.code !in 200..299) throw HttpFailure(resp.code, "HTTP ${resp.code}")
+            val bytes = resp.body?.bytes() ?: throw HttpFailure(0, "empty")
+            if (bytes.isEmpty()) throw HttpFailure(0, "empty")
+            decodeBody(bytes)
+        }
+    }
+
     /** GET 文本. 失败/非 2xx/空 body 返回 null. */
     suspend fun getText(
         url: String,
@@ -41,8 +68,9 @@ object Http {
         url: String,
         ua: String = DEFAULT_UA,
         headers: Map<String, String> = emptyMap(),
+        long: Boolean = false,
     ): ByteArray? = withContext(Dispatchers.IO) {
-        get(url, ua, headers)
+        get(url, ua, headers, if (long) longClient else client)
     }
 
     /** POST 表单. 失败/非 2xx/空 body 返回 null. */
@@ -70,7 +98,12 @@ object Http {
         }
     }
 
-    private fun get(url: String, ua: String, headers: Map<String, String>): ByteArray? {
+    private fun get(
+        url: String,
+        ua: String,
+        headers: Map<String, String>,
+        http: OkHttpClient = client,
+    ): ByteArray? {
         return try {
             val builder = Request.Builder()
                 .url(url)
@@ -79,7 +112,7 @@ object Http {
                 if (!k.equals("User-Agent", ignoreCase = true)) builder.header(k, v)
             }
             val request = builder.get().build()
-            client.newCall(request).execute().use { resp ->
+            http.newCall(request).execute().use { resp ->
                 if (resp.code !in 200..299) return@use null
                 val bytes = resp.body?.bytes() ?: return@use null
                 if (bytes.isEmpty()) null else bytes
