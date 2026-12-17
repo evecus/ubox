@@ -137,6 +137,11 @@ class SearchResultsViewModel(
         EngineClient.cancelSearch()
     }
 
+    /** 退出结果页后释放结果 (VM 在 Activity 级 store 里不会被销毁, 这里手动清掉占用). */
+    fun release() {
+        _results.value = emptyMap()
+    }
+
     fun setFilter(key: String?) {
         _filter.value = key
     }

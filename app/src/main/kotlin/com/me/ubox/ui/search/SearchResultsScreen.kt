@@ -79,10 +79,11 @@ private val phoneFilterWidth = 122.dp
 fun SearchResultsScreen(
     searchSiteKey: String?,
     query: String,
+    instanceId: Long,
     onBack: () -> Unit,
     onOpenDetail: (String, String, String) -> Unit,
     vm: SearchResultsViewModel = viewModel(
-        key = "search_results_$query",
+        key = "search_results_$instanceId",
         factory = viewModelFactory {
             initializer { SearchResultsViewModel(searchSiteKey, query) }
         },
@@ -97,6 +98,13 @@ fun SearchResultsScreen(
     val done by vm.done.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val focusFirstResult by vm.focusFirstResult.collectAsStateWithLifecycle()
+
+    // 退出结果页 (真正返回上一页): 停止搜索并释放结果, 这个 VM 不会再被复用.
+    val exitPage: () -> Unit = {
+        vm.stopSearch()
+        vm.release()
+        onBack()
+    }
 
     // 进入详情/播放页前先彻底停止搜索, 避免搜索占着线程/网络拖慢详情加载.
     val openDetailAndStop: (String, String, String) -> Unit = { siteKey, vodId, name ->
@@ -113,7 +121,7 @@ fun SearchResultsScreen(
 
     Scaffold(
         // TV 遥控器用返回键, 顶栏不放返回按钮.
-        topBar = { SimpleTopBar(title = "搜索结果", onBack = if (remote) null else onBack) },
+        topBar = { SimpleTopBar(title = "搜索结果", onBack = if (remote) null else exitPage) },
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             SearchResultsBody(

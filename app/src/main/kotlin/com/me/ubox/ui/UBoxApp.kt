@@ -176,6 +176,12 @@ sealed class Route {
     data class SearchResults(
         val query: String,
         val searchSiteKey: String? = null,
+        /**
+         * 每次发起搜索唯一: 结果页 VM 以它为 key. 之前只按 query 为 key, VM 又存在 Activity 级 store 里不销毁,
+         * 同一关键词再搜会直接复用上次的 VM -> 不重新搜索, 直接显示上次 (甚至退出后残留) 的结果.
+         * 从详情页返回时仍是同一个路由实例 (同一个 id), 所以仍能保留进行中的搜索与部分结果.
+         */
+        val instanceId: Long = System.nanoTime(),
     ) : Route()
 
     /** 收藏页: 独立页面, 不带导航栏 (同搜索页). */
@@ -318,6 +324,7 @@ fun UBoxApp() {
             com.me.ubox.ui.search.SearchResultsScreen(
                 searchSiteKey = route.searchSiteKey,
                 query = route.query,
+                instanceId = route.instanceId,
                 onBack = { backStack.removeAt(backStack.size - 1) },
                 onOpenDetail = openDetail,
             )
