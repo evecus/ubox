@@ -506,6 +506,19 @@ class VodViewModel(
         }
     }
 
+    /** 云搜选中的条目: 后台取弹幕并加载 (弹窗已关闭), 失败弹提示. */
+    fun loadDanmakuResult(result: com.me.ubox.danmaku.DanmuSearchResult) {
+        danmakuJob?.cancel()
+        danmakuJob = viewModelScope.launch {
+            val source = com.me.ubox.danmaku.DanmakuApi.loadSearchResult(result)
+            if (source.isEmpty()) {
+                AppSnackbar.show("弹幕加载失败")
+            } else {
+                DanmakuManager.loadSource(source)
+            }
+        }
+    }
+
     fun loadDanmakuSource(source: String) {
         danmakuJob?.cancel()
         danmakuJob = viewModelScope.launch { DanmakuManager.loadSource(source) }

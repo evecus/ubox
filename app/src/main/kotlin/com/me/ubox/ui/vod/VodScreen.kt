@@ -377,7 +377,7 @@ fun VodScreen(
         DanmuSearchDialog(
             initialWord = vm.title,
             episode = vm.epName(),
-            onLoaded = { vm.loadDanmakuSource(it) },
+            onPick = { vm.loadDanmakuResult(it) },
             onDismiss = { showDanmuSearch = false },
         )
     }
@@ -863,8 +863,12 @@ private fun FullscreenPlayer(
                     // 清焦点, 第二次才轮到 BackHandler 隐藏) —— 与直播 TV 面板同因.
                     // 外层 BackHandler(enabled = ui.overlay) 保留, 作为焦点不在本
                     // 布局时的兜底.
+                    // 注意 overlay 也可能只是因为播放出错而强制显示 (此时 ui.overlay 为 false,
+                    // hideOverlay 什么也不会做): 这种情况下返回键要直接退出全屏, 否则出错后退不出去.
                     if (k == KeyEvent.KEYCODE_BACK) {
-                        if (up) ui.hideOverlay()
+                        if (up) {
+                            if (ui.overlay) ui.hideOverlay() else ui.fullscreen = false
+                        }
                         return@onPreviewKeyEvent true
                     }
                     return@onPreviewKeyEvent false

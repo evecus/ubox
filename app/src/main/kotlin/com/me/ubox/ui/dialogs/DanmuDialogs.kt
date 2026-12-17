@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -379,7 +382,7 @@ fun DanmuApiDialog(onDismiss: () -> Unit) {
 fun DanmuSearchDialog(
     initialWord: String,
     episode: String,
-    onLoaded: (String) -> Unit,
+    onPick: (DanmuSearchResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
@@ -394,8 +397,8 @@ fun DanmuSearchDialog(
             AppSnackbar.show("输入内容不能为空")
             return
         }
+        if (loading) return
         loading = true
-        results = emptyList()
         scope.launch {
             val result = DanmakuApi.searchList(word, episode)
             loading = false
@@ -408,6 +411,13 @@ fun DanmuSearchDialog(
                 AppSnackbar.show("未查询到匹配弹幕")
             }
         }
+    }
+
+    // 选中后立即关闭弹窗, 弹幕在后台加载 (由 ViewModel 负责, 失败时弹提示), 不在弹窗里转圈.
+    fun pick(r: DanmuSearchResult) {
+        if (loading) return
+        onDismiss()
+        onPick(r)
     }
 
     // 对照 NovaTV: 打开即用当前片名自动搜索.
@@ -444,80 +454,66 @@ fun DanmuSearchDialog(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                when {
-                    loading -> Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.CircularProgressIndicator(strokeWidth = 3.dp)
-                    }
-                    results.isEmpty() && searched -> Box(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("未查询到匹配弹幕", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    else -> LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
-                    ) {
-                        items(results) { r ->
-                            val label = if (r.name.isEmpty()) r.url else r.name
-                            if (tv) {
-                                TvFocusable(
-                                    radius = 8.dp,
-                                    showBorder = false,
-                                    onTap = {
-                                        scope.launch {
-                                            loading = true
-                                            val source = DanmakuApi.loadSearchResult(r)
-                                            loading = false
-                                            if (source.isEmpty()) {
-                                                AppSnackbar.show("弹幕加载失败")
-                                            } else {
-                                                onDismiss()
-                                                onLoaded(source)
-                                            }
+                // 加载中不能把列表移出组合: 焦点所在的条目一消失, 焦点会跳到输入框并弹出系统键盘.
+                // 所以列表始终保留, 加载态用覆盖层 (同时吞掉触摸, 点击回调里也防重入).
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    if (results.isEmpty() && searched && !loading) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("未查询到匹配弹幕", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
+                        ) {
+                            items(results) { r ->
+                                val label = if (r.name.isEmpty()) r.url else r.name
+                                if (tv) {
+                                    TvFocusable(
+                                        radius = 8.dp,
+                                        showBorder = false,
+                                        onTap = { pick(r) },
+                                        modifier = Modifier.padding(vertical = 4.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
+                                                .padding(all = 10.dp),
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                maxLines = 2,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                            )
                                         }
-                                    },
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                ) {
-                                    Box(
+                                    }
+                                } else {
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-                                            .padding(all = 10.dp),
+                                            .clickable { pick(r) }
+                                            .padding(vertical = 12.dp, horizontal = 4.dp),
                                     ) {
                                         Text(
                                             text = label,
                                             maxLines = 2,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                            style = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
                                 }
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            scope.launch {
-                                                loading = true
-                                                val source = DanmakuApi.loadSearchResult(r)
-                                                loading = false
-                                                if (source.isEmpty()) {
-                                                    AppSnackbar.show("弹幕加载失败")
-                                                } else {
-                                                    onDismiss()
-                                                    onLoaded(source)
-                                                }
-                                            }
-                                        }
-                                        .padding(vertical = 12.dp, horizontal = 4.dp),
-                                ) {
-                                    Text(
-                                        text = label,
-                                        maxLines = 2,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
                             }
+                        }
+                    }
+                    if (loading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f))
+                                .pointerInput(Unit) { detectTapGestures { } },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(strokeWidth = 3.dp)
                         }
                     }
                 }
