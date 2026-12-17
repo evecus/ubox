@@ -245,9 +245,9 @@ private fun SiteFilterList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = if (compact) {
-            PaddingValues(start = 4.dp, top = 4.dp, end = 2.dp, bottom = 12.dp)
+            PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 12.dp)
         } else {
-            PaddingValues(start = 6.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)
+            PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 12.dp)
         },
     ) {
         item {

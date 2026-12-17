@@ -119,18 +119,24 @@ object AppShell {
     }
 }
 
-/** 全局 Snackbar (对照 Flutter 版 ScaffoldMessenger): 任意页面调用 [show], 根层统一展示. */
+/**
+ * 全局提示: 统一用系统 Toast (白色胶囊 + 应用图标), 全 App 样式一致.
+ * 任意线程可调; 新提示会顶掉上一条, 不排队.
+ */
 object AppSnackbar {
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var current: android.widget.Toast? = null
 
     fun show(msg: String) {
-        _message.value = msg
-    }
-
-    internal fun consume() {
-        _message.value = null
+        val text = msg.trim()
+        if (text.isEmpty()) return
+        main.post {
+            current?.cancel()
+            current = android.widget.Toast.makeText(
+                com.me.ubox.data.Ctx.app, text, android.widget.Toast.LENGTH_SHORT,
+            ).also { it.show() }
+        }
     }
 }
 
@@ -229,21 +235,13 @@ fun UBoxApp() {
             (ctx as? android.app.Activity)?.finishAndRemoveTask()
         } else {
             lastBackAt = now
-            android.widget.Toast.makeText(exitContext, "再按一次返回键退出APP", android.widget.Toast.LENGTH_SHORT).show()
+            AppSnackbar.show("再按一次返回键退出APP")
         }
     }
     // 直播页内点"去设置": 页签切到设置 -> 关闭直播页, 回到外壳显示设置页.
     val shellTab by AppShell.tabIndex.collectAsStateWithLifecycle()
     LaunchedEffect(shellTab) {
         if (backStack.last() is Route.Live) backStack.removeAt(backStack.size - 1)
-    }
-    // 全局 Snackbar 覆盖层 (对照 Flutter 版 MaterialApp 级的 ScaffoldMessenger).
-    val snackbarMessage by AppSnackbar.message.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
-    LaunchedEffect(snackbarMessage) {
-        val msg = snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message = msg)
-        AppSnackbar.consume()
     }
     Box(modifier = Modifier.fillMaxSize()) {
         val route = backStack.last()
@@ -369,10 +367,6 @@ fun UBoxApp() {
         }
 
         }
-        androidx.compose.material3.SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 

@@ -145,8 +145,8 @@ fun BrowseScreen(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
+                        .height(52.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     item {
@@ -171,7 +171,7 @@ fun BrowseScreen(
                     else -> LazyVerticalGrid(
                         state = gridState,
                         columns = GridCells.Adaptive(minSize = 130.dp),
-                        contentPadding = PaddingValues(8.dp),
+                        contentPadding = PaddingValues(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),

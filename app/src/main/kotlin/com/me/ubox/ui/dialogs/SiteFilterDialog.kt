@@ -1,6 +1,7 @@
 package com.me.ubox.ui.dialogs
 
 import com.me.ubox.ui.components.tvFocusFrame
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -99,7 +100,10 @@ fun SiteBlacklistSheet(
                     modifier = Modifier.tvFocusFrame(),
                 ) { Text("添加") }
             }
-            LazyColumn(modifier = Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 360.dp).padding(top = 8.dp),
+                contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
+            ) {
                 if (keywords.isEmpty()) {
                     item {
                         Text(

@@ -512,7 +512,7 @@ private fun PadWordColumn(
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 items(words) { w ->
                     Box(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -616,9 +616,9 @@ private fun TvLeftPanel(
 ) {
     var inputFocused by remember { mutableStateOf(false) }
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
+        // 用 contentPadding (而不是外层 padding): 边距在滚动区内侧, 焦点放大不被裁.
+        contentPadding = PaddingValues(12.dp),
     ) {
         item {
             // 指定搜索源 (对照原版 tvSearchCheckboxBtn)
@@ -784,7 +784,7 @@ private fun TvWordPanel(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         ) {
             items(words) { w ->
                 Box(modifier = Modifier.padding(vertical = 3.dp)) {
@@ -837,7 +837,7 @@ private fun TvHistoryPanel(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

@@ -2,6 +2,7 @@ package com.me.ubox.ui.dialogs
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -130,7 +131,10 @@ fun <T> SinglePickSheet(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
+            ) {
                 items(items.size) { i ->
                     val item = items[i]
                     TvFocusable(

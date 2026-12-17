@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -181,7 +182,7 @@ internal fun VodTouchScreen(
                     modifier = (
                         if (fullscreen) Modifier.fillMaxSize()
                         else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        ).background(Color.Black),
+                        ).background(Color.Black).clipToBounds(),
                 ) {
                     VideoSurfaceView(
                         modifier = Modifier.fillMaxSize(),

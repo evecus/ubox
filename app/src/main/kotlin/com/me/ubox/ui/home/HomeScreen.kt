@@ -373,8 +373,8 @@ private fun HomeTabBar(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (tv) 60.dp else 44.dp),
-        contentPadding = PaddingValues(horizontal = if (tv) 16.dp else 8.dp),
+            .height(if (tv) 68.dp else 44.dp),
+        contentPadding = PaddingValues(horizontal = if (tv) 16.dp else 8.dp, vertical = if (tv) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(tabs) { i, tab ->

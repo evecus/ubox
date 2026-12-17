@@ -197,5 +197,5 @@ class DecoderController {
         return TracksCheck.UNSUPPORTED
     }
 
-    fun unsupportedMessage(): String = "当前设备没有可用于该视频的解码器\n解码方式: ${describe()}"
+    fun unsupportedMessage(): String = "播放失败: 当前设备不支持该视频的解码"
 }

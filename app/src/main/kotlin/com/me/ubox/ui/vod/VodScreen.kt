@@ -96,6 +96,7 @@ import com.me.ubox.ui.components.KeepScreenOnEffect
 import com.me.ubox.ui.components.resolutionText
 import com.me.ubox.ui.components.TvButton
 import com.me.ubox.ui.components.TvDialogButton
+import com.me.ubox.ui.components.TvFocusRoom
 import com.me.ubox.ui.components.TvFocusable
 import com.me.ubox.ui.components.VideoSurfaceView
 import com.me.ubox.ui.components.pageFocusGuard
@@ -579,7 +580,7 @@ private fun SmallLayout(
         Spacer(Modifier.height(10.dp))
         // ===== 源 / 线路标签 (对照 NovaTV mGridViewFlag) =====
         if (groups.size > 1) {
-            LazyRow(modifier = Modifier.padding(horizontal = 50.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(modifier = Modifier.padding(horizontal = 50.dp - TvFocusRoom), contentPadding = PaddingValues(TvFocusRoom), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(groups) { i, it ->
                     TvFocusable(onTap = { vm.selectFlag(i) }, radius = 10.dp, focusScale = 1.0f) {
                         FlagChip(name = it.flag, selected = i == flagIndex, onClick = { vm.selectFlag(i) }, interactive = false, large = true)
@@ -593,7 +594,7 @@ private fun SmallLayout(
             Row(modifier = Modifier.padding(horizontal = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                 NovaChip(if (reverse) "倒序" else "正序", false) { reverse = !reverse }
                 Spacer(Modifier.width(12.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(contentPadding = PaddingValues(TvFocusRoom), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed((0 until pageCount).toList()) { p, _ ->
                         val s = p * PAGE_SIZE + 1
                         val e = minOf((p + 1) * PAGE_SIZE, total)
@@ -620,8 +621,8 @@ private fun SmallLayout(
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(cols),
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 50.dp, vertical = 6.dp),
-                    contentPadding = PaddingValues(2.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 50.dp - TvFocusRoom, vertical = 0.dp),
+                    contentPadding = PaddingValues(TvFocusRoom),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -711,7 +712,7 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
     var focused by remember { mutableStateOf(false) }
     TvFocusable(
         onTap = onClick,
-        modifier = Modifier.fillMaxWidth().height(58.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
         radius = 10.dp,
         borderColor = Color.White,
         showBorder = true,
@@ -719,12 +720,14 @@ private fun NovaSeriesCell(name: String, selected: Boolean, onClick: () -> Unit)
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
                 .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 长集名自动换行完整显示 (不再单行省略).
+            Text(name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
@@ -1165,7 +1168,7 @@ private fun EpisodePickerDialog(
                         state = pickState,
                         columns = GridCells.Fixed(columns),
                         modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        contentPadding = PaddingValues(2.dp),
+                        contentPadding = PaddingValues(TvFocusRoom),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1173,13 +1176,14 @@ private fun EpisodePickerDialog(
                             val selected = i == epIndex
                             TvFocusable(
                                 onTap = { onSelectEp(i) },
-                                modifier = Modifier.height(48.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 autofocus = selected,
                                 radius = 8.dp,
                             ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .background(
                                         color = if (selected) {
                                             MaterialTheme.colorScheme.primary
@@ -1188,13 +1192,12 @@ private fun EpisodePickerDialog(
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                     )
-                                    .padding(horizontal = 4.dp),
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = name.ifEmpty { "第${i + 1}集" },
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     fontSize = if (selected) 15.sp else 14.sp,
                                     color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                 )

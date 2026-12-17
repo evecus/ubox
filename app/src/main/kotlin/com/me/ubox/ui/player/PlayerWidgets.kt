@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -609,7 +610,7 @@ fun EpisodePanel(
         LazyVerticalGrid(
             columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(76.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -688,6 +689,7 @@ fun EpisodeSelectDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 400.dp),
+                contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -753,7 +755,8 @@ internal fun DanmakuLayer(modifier: Modifier = Modifier) {
     if (!DanmuSettings.open) return
     val density = LocalDensity.current
     val topMargin = with(density) { DanmuSettings.topMarginPx.toDp() }
-    Box(modifier = modifier) {
+    // clipToBounds: 弹幕 View 下移 (topMargin) 后底部 / 左右不得越出播放区 (平板非全屏会溢出到信息栏).
+    Box(modifier = modifier.clipToBounds()) {
         AndroidView(
             factory = { ctx ->
                 DanmakuView(ctx).also { DanmakuManager.attach(it) }

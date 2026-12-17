@@ -287,15 +287,10 @@ fun TvFocusable(
         animationSpec = tween(durationMillis = 160),
         label = "tv-focus-scale",
     )
-    // 焦点光晕: 与 tv-material Surface 同源的 elevation 阴影实现 (tvSurfaceGlow 为 internal,
-    // 用公开的 Modifier.shadow + accent spotColor 达到相同的官方焦点光晕效果, API 28+ 生效,
-    // 旧版本自动回退黑色阴影). 修饰链恒定, 只切换 elevation 值.
-    val glowShape = remember(radius) { RoundedCornerShape(radius) }
     val dark = LocalUboxDarkTheme.current
     val focusFill = if (dark) UBoxColors.FocusFill else UBoxColors.FocusFillLight
     val focusOuter = if (dark) UBoxColors.AccentDeep.copy(alpha = 0.62f) else UBoxColors.AccentDeepLight.copy(alpha = 0.72f)
     val focusInner = UBoxColors.focusStroke(dark)
-    val glowColor = if (dark) UBoxColors.FocusGlow else UBoxColors.FocusGlowLight
     Box(
         modifier = modifier
             .focusRequester(focusRequester)
@@ -315,18 +310,10 @@ fun TvFocusable(
                     onLongPress = { onLongPress?.invoke() },
                 )
             }
-            // tv-material 焦点光晕 (画在节点外缘, 不随缩放变化).
-            .shadow(
-                elevation = if (focused) 18.dp else 0.dp,
-                shape = glowShape,
-                clip = false,
-                ambientColor = Color(0x33000000),
-                spotColor = glowColor,
-            )
             .then(
                 if (focused) {
                     Modifier
-                        .scale(scale)
+                        .tvFocusGrow(scale)
                         // 焦点绘制: 淡 accent 底画在内容下, 双描边画在内容上.
                         .drawWithContent { drawTvFocusContent(radius, focusFill, focusOuter, focusInner) }
                 } else {
@@ -334,6 +321,27 @@ fun TvFocusable(
                 }
             )
     ) { content() }
+}
+
+/** 焦点放大时每边最多向外长出的距离: 容器只要留出 [TvFocusRoom] 的边距就不会裁掉放大后的焦点框. */
+val TvFocusRoom = 8.dp
+private val TvFocusMaxGrow = 6.dp
+
+/**
+ * 焦点放大效果: 倍率按"每边外扩不超过 [TvFocusMaxGrow]"封顶.
+ * 小控件 (海报 / 标签) 仍是完整的 [scale] 倍; 宽条目 (整行列表项) 不再按比例外扩十几 dp 而被父容器裁掉.
+ */
+private fun Modifier.tvFocusGrow(scale: Float): Modifier = graphicsLayer {
+    val extra = scale - 1f
+    if (extra <= 0f || size.width <= 0f || size.height <= 0f) {
+        scaleX = 1f
+        scaleY = 1f
+    } else {
+        val cap = TvFocusMaxGrow.toPx() * 2f
+        val s = 1f + minOf(extra, cap / size.width, cap / size.height)
+        scaleX = s
+        scaleY = s
+    }
 }
 
 /**
@@ -399,20 +407,9 @@ fun Modifier.tvFocusFrame(radius: Dp = 8.dp, focusScale: Float = 1.06f): Modifie
     val focusFill = if (dark) UBoxColors.FocusFill else UBoxColors.FocusFillLight
     val focusOuter = if (dark) UBoxColors.AccentDeep.copy(alpha = 0.62f) else UBoxColors.AccentDeepLight.copy(alpha = 0.72f)
     val focusInner = UBoxColors.focusStroke(dark)
-    val glowColor = if (dark) UBoxColors.FocusGlow else UBoxColors.FocusGlowLight
     return this
         .onFocusChanged { focused = it.hasFocus }
-        .shadow(
-            elevation = if (focused) 18.dp else 0.dp,
-            shape = shape,
-            clip = false,
-            ambientColor = Color(0x33000000),
-            spotColor = glowColor,
-        )
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        .tvFocusGrow(scale)
         .drawWithContent {
             if (focused) drawTvFocusContent(radius, focusFill, focusOuter, focusInner) else drawContent()
         }
@@ -624,9 +621,7 @@ fun TvButton(
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, UBoxColors.focusStroke(dark))),
         ),
-        glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = if (dark) UBoxColors.FocusGlow else UBoxColors.FocusGlowLight, elevation = 18.dp),
-        ),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
     ) {
         layout(focused, selected && !focused && enabled)
     }

@@ -485,7 +485,7 @@ private fun GroupList(
     LaunchedEffect(cursor, cursorActive) {
         if (cursorActive && cursor >= 0) groupState.ensureVisible(cursor)
     }
-    LazyColumn(state = groupState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
+    LazyColumn(state = groupState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom)) {
         itemsIndexed(groups, key = { _, g -> g.groupIndex }) { pos, g ->
             LiveListItem(
                 text = g.groupName,
@@ -527,7 +527,7 @@ private fun ChannelList(
     LaunchedEffect(cursor, cursorActive) {
         if (cursorActive && cursor >= 0) channelState.ensureVisible(cursor)
     }
-    LazyColumn(state = channelState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
+    LazyColumn(state = channelState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom)) {
         itemsIndexed(channels, key = { _, c -> c.channelNum }) { pos, c ->
             LiveListItem(
                 num = "${c.channelNum}",
@@ -568,7 +568,7 @@ private fun SourceList(
     LaunchedEffect(cursor, cursorActive) {
         if (cursorActive && cursor >= 0) state.ensureVisible(cursor)
     }
-    LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
+    LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom)) {
         items(currentChannel.sourceNum) { i ->
             LiveListItem(
                 text = currentChannel.channelSourceNames.getOrElse(i) { "源${i + 1}" },

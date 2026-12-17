@@ -2,6 +2,7 @@ package com.me.ubox.ui.dialogs
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -453,7 +454,10 @@ fun DanmuSearchDialog(
                     ) {
                         Text("未查询到匹配弹幕", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    else -> LazyColumn(modifier = Modifier.weight(1f)) {
+                    else -> LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
+                    ) {
                         items(results) { r ->
                             val label = if (r.name.isEmpty()) r.url else r.name
                             if (tv) {

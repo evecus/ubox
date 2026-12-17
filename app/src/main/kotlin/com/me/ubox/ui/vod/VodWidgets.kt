@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -113,7 +116,7 @@ internal fun EpisodeFlow(
             .maxOfOrNull { n -> n.fold(0) { acc, c -> acc + (if (c.code < 128) 55 else 100) } } ?: 300
         val needed = (fontSize.value * longest / 100f).dp + 20.dp
         val minCell = maxOf(needed, 44.dp)
-        // 一行最多 6 个, 最少 2 个 (超长集名省略号截断).
+        // 一行最多 6 个, 最少 2 个 (超长集名在格内自动换行, 完整显示, 同一行的格子等高).
         val cols = ((maxWidth + gap) / (minCell + gap)).toInt().coerceIn(2, 6)
         val cell = (maxWidth - gap * (cols - 1)) / cols
         Column(
@@ -122,7 +125,7 @@ internal fun EpisodeFlow(
         ) {
             eps.withIndex().toList().chunked(cols).forEach { row ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(gap), // 与上面各行同列对齐: 最后一行靠左
                 ) {
                     row.forEach { (i, name) ->
@@ -130,7 +133,8 @@ internal fun EpisodeFlow(
                         Box(
                             modifier = Modifier
                                 .width(cell)
-                                .height(44.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = 44.dp)
                                 .background(
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.primary
@@ -140,13 +144,12 @@ internal fun EpisodeFlow(
                                     shape = RoundedCornerShape(8.dp),
                                 )
                                 .clickable(onClick = { onSelect(i) })
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = name.ifEmpty { "第${i + 1}集" },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 fontSize = fontSize,
                                 color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                             )

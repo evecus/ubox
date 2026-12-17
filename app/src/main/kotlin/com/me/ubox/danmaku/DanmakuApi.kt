@@ -261,8 +261,9 @@ object DanmakuApi {
         Http.postForm(url, fields)
 
     private fun errorMessage(e: Any?): String {
-        val message = e.toString().trim()
-        return message.ifEmpty { "弹幕搜索失败" }
+        // 异常类名 / 英文信息不给用户看, 统一中文.
+        val t = e as? Throwable
+        return com.me.ubox.ui.ErrorText.of(t, "弹幕搜索失败")
     }
 
     // ---------------- 响应解析 ----------------

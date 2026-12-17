@@ -602,7 +602,8 @@ fun SettingsScreen() {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(com.me.ubox.ui.components.TvFocusRoom), // 在滚动容器内侧留边, 焦点放大不被裁
             ) {
                 vodSection()
                 divider()
@@ -617,7 +618,8 @@ fun SettingsScreen() {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(com.me.ubox.ui.components.TvFocusRoom),
             ) {
                 uiSection()
                 divider()
@@ -1073,7 +1075,7 @@ private fun restartAppAfterConfigChanged(
 ) {
     if (restartScheduled) return
     restartScheduled = true
-    Toast.makeText(context, "配置已切换, 即将自动重启应用", Toast.LENGTH_SHORT).show()
+    com.me.ubox.ui.AppSnackbar.show("配置已切换, 即将自动重启应用")
     scope.launch {
         delay(2500)
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -1105,6 +1107,7 @@ private fun UrlHistoryDialog(
             } else {
                 androidx.compose.foundation.lazy.LazyColumn(
                     modifier = Modifier.heightIn(max = 420.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
                 ) {
                     items(items.size) { i ->
                         val value = items[i]

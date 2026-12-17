@@ -60,13 +60,9 @@ class ExoEngine : PlayerEngine {
                     return
                 }
                 listener?.onBuffering(false)
-                val cause = generateSequence<Throwable>(error) { it.cause }.last()
-                listener?.onError(
-                    error.errorCode,
-                    "播放失败: ${error.errorCodeName}\n" +
-                        "${cause.javaClass.simpleName}: ${cause.message ?: ""}\n" +
-                        "解码方式: ${decoder.describe()}",
-                )
+                // 只给用户看简短中文, 技术细节 (错误码 / 异常类名) 只进日志.
+                android.util.Log.w("ExoEngine", "play error ${error.errorCodeName}", error)
+                listener?.onError(error.errorCode, "播放失败: ${com.me.ubox.ui.ErrorText.playback(error)}")
             }
 
             override fun onTracksChanged(tracks: Tracks) {

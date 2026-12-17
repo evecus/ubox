@@ -430,7 +430,7 @@ class Config(var url: String) {
                         dlErr = "响应体为空"
                     }
                 } catch (e: Exception) {
-                    dlErr = e.message ?: "网络错误"
+                    dlErr = com.me.ubox.ui.ErrorText.of(e, "网络错误")
                 }
                 if (!ok) {
                     // Compose OkHttp 失败 (中文域名/超时等): 走引擎 OkHttp 下载, 它支持 IDN.
@@ -476,7 +476,7 @@ class Config(var url: String) {
             return true
         } catch (e: Exception) {
             // 典型: 存储目录不可用 / 插件未注册.
-            jarError = "jar 加载异常: ${e.message}"
+            jarError = "jar 加载异常: ${com.me.ubox.ui.ErrorText.of(e, "请检查配置")}"
             return false
         }
     }
@@ -554,7 +554,7 @@ object ConfigStore {
         } catch (e: ConfigException) {
             Pair(false, e.message ?: "载入失败")
         } catch (e: Exception) {
-            Pair(false, "载入失败: ${e.message}")
+            Pair(false, "载入失败: ${com.me.ubox.ui.ErrorText.of(e, "请检查配置地址或网络")}")
         }
     }
 

@@ -265,7 +265,7 @@ class VodViewModel(
                 autoStart(groups)
             } catch (e: Exception) {
                 _detailLoading.value = false
-                _detailError.value = "详情加载失败: ${e.message ?: ""}"
+                _detailError.value = "详情加载失败: ${com.me.ubox.ui.ErrorText.of(e, "请检查网络后重试")}"
             }
         }
     }
@@ -344,7 +344,7 @@ class VodViewModel(
             _loading.value = false
         } catch (e: Exception) {
             _loading.value = false
-            _error.value = "播放初始化失败: ${e.message}"
+            _error.value = "播放失败: ${com.me.ubox.ui.ErrorText.of(e, "请重试或换源")}"
         }
     }
 
