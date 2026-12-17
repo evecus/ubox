@@ -240,6 +240,7 @@ internal fun VodTouchScreen(
                                 onPreview = { previewMs = it },
                                 onPoke = ui::poke,
                                 onToggleDanmu = { vm.toggleDanmu(); ui.poke() },
+                                onDanmuSearch = onDanmuSearch,
                                 onSpeed = onSpeed,
                                 onScale = onScale,
                                 onEpisodes = { showEpisodes = true },

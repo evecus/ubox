@@ -208,6 +208,8 @@ class VodViewModel(
 
         override fun onError(code: Int, message: String) {
             _loading.value = false
+            // 还有没试过的线路就自动换到下一条, 全部失败才显示错误.
+            if (tryAutoSwitchFlag()) return
             _error.value = message
             syncDanmakuSuppress()
         }
@@ -276,6 +278,7 @@ class VodViewModel(
             _error.value = "没有可播放的源"
             return
         }
+        triedFlags.clear()
         _flagIndex.value = 0
         var ep = 0
         var pos = 0
@@ -290,6 +293,38 @@ class VodViewModel(
         }
         _epIndex.value = ep
         openCurrent(resumePos = pos)
+    }
+
+    /** 当前这一集已经自动尝试过的线路 (换集 / 手动选线路 / 重试时清空), 避免在失败线路间来回打转. */
+    private val triedFlags = mutableSetOf<Int>()
+
+    /**
+     * 播放失败 (解析不到地址 / 播放器报错) 时自动换到下一条线路:
+     * 在其余线路里按集名找同一集 (找不到再按同序号), 找到就切过去并按当前进度续播, 返回 true.
+     * 所有线路都试过 / 只有一条线路 -> 返回 false, 由调用方显示错误.
+     */
+    private fun tryAutoSwitchFlag(): Boolean {
+        val groups = _groups.value
+        if (groups.size < 2) return false
+        val cur = _flagIndex.value
+        triedFlags.add(cur)
+        val curName = groups.getOrNull(cur)?.eps?.getOrNull(_epIndex.value)?.takeIf { it.isNotBlank() }
+        for (step in 1 until groups.size) {
+            val idx = (cur + step) % groups.size
+            if (idx in triedFlags) continue
+            val g = groups[idx]
+            val ep = curName?.let { n -> g.eps.indexOf(n).takeIf { it >= 0 } }
+                ?: _epIndex.value.takeIf { it in g.urls.indices }
+                ?: continue
+            if (ep !in g.urls.indices) continue
+            val pos = _positionMs.value
+            _flagIndex.value = idx
+            _epIndex.value = ep
+            AppSnackbar.show("线路「${groups[cur].flag}」播放失败, 已切换到「${g.flag}」")
+            viewModelScope.launch { openCurrent(resumePos = pos.toInt()) }
+            return true
+        }
+        return false
     }
 
     private suspend fun openCurrent(resumePos: Int, startPlay: Boolean = true) {
@@ -319,6 +354,7 @@ class VodViewModel(
         val info = PlayResolver.resolve(site, g.flag, g.urls[i])
         if (info == null) {
             _loading.value = false
+            if (tryAutoSwitchFlag()) return
             _error.value = "没有可播放的地址\n(可能需要浏览器嗅探)"
             return
         }
@@ -344,6 +380,7 @@ class VodViewModel(
             _loading.value = false
         } catch (e: Exception) {
             _loading.value = false
+            if (tryAutoSwitchFlag()) return
             _error.value = "播放失败: ${com.me.ubox.ui.ErrorText.of(e, "请重试或换源")}"
         }
     }
@@ -354,6 +391,7 @@ class VodViewModel(
     fun selectFlag(index: Int) {
         val groups = _groups.value
         if (index !in groups.indices || index == _flagIndex.value) return
+        triedFlags.clear()
         _flagIndex.value = index
         if (_epIndex.value >= groups[index].urls.size) _epIndex.value = 0
         viewModelScope.launch { openCurrent(resumePos = 0) }
@@ -364,6 +402,7 @@ class VodViewModel(
         val start = index in g.urls.indices
         if (!start) return
         viewModelScope.launch {
+            triedFlags.clear()
             _epIndex.value = index
             openCurrent(resumePos = 0)
         }
@@ -372,6 +411,7 @@ class VodViewModel(
     fun playPrev() {
         if (_epIndex.value <= 0) return
         viewModelScope.launch {
+            triedFlags.clear()
             _epIndex.value = _epIndex.value - 1
             openCurrent(resumePos = 0)
         }
@@ -384,6 +424,7 @@ class VodViewModel(
             return
         }
         viewModelScope.launch {
+            triedFlags.clear()
             _epIndex.value = _epIndex.value + 1
             openCurrent(resumePos = 0)
         }
@@ -391,6 +432,7 @@ class VodViewModel(
 
     /** 重播当前集 (不续播). */
     fun retry() {
+        triedFlags.clear()
         viewModelScope.launch { openCurrent(resumePos = 0) }
     }
 

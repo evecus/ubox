@@ -393,7 +393,7 @@ internal fun BoxScope.MiniControls(
  * 全屏控制层 (对照 NovaBox player_vod_control_view.xml 的 fs_function_row):
  *   顶行 = 返回 (退出全屏) + 片名·集名;
  *   底行 = 时间 + 进度条 + 总时长 + 退出全屏;
- *   功能行 = 下一集 · 弹幕开关 · 倍速 · 画面 · 选集 (等分, 与 NovaBox 一致).
+ *   功能行 = 下一集 · 弹幕开关 · 搜弹幕 · 倍速 · 画面 · 选集 (等分, 与 NovaBox 一致).
  */
 @Composable
 internal fun BoxScope.FullscreenControls(
@@ -413,6 +413,7 @@ internal fun BoxScope.FullscreenControls(
     onPreview: (Long?) -> Unit,
     onPoke: () -> Unit,
     onToggleDanmu: () -> Unit,
+    onDanmuSearch: () -> Unit,
     onSpeed: () -> Unit,
     onScale: () -> Unit,
     onEpisodes: () -> Unit,
@@ -482,6 +483,7 @@ internal fun BoxScope.FullscreenControls(
                 selected = danmuOpen,
                 onClick = onToggleDanmu,
             )
+            FsTextButton(text = "搜弹幕", selected = false, onClick = onDanmuSearch)
             FsTextButton(
                 text = "倍速 ${PlayerOptions.speedLabel(speed)}",
                 selected = speed != 1.0f,
