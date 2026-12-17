@@ -485,13 +485,17 @@ class VodViewModel(
         val src = episodeDanmakuSource
         danmakuJob = viewModelScope.launch {
             if (!DanmuSettings.open) return@launch
-            if (src.isNotEmpty()) {
+            val result = if (src.isNotEmpty()) {
                 val r = DanmakuManager.loadSource(src, silent = true)
                 if (r == DanmakuLoadResult.FAILED || r == DanmakuLoadResult.EMPTY) {
                     DanmakuManager.loadBySearch(title, epName())
-                }
+                } else r
             } else {
                 DanmakuManager.loadBySearch(title, epName())
+            }
+            // 加载成功提示 (被新的加载顶掉 = SUPERSEDED 时不提示).
+            if (result == DanmakuLoadResult.OK) {
+                AppSnackbar.show("弹幕加载成功 (${DanmakuManager.danmakuCount}条)")
             }
         }
     }
@@ -515,14 +519,28 @@ class VodViewModel(
             if (outcome.source.isEmpty()) {
                 AppSnackbar.show(outcome.error.ifEmpty { "弹幕加载失败" })
             } else {
-                DanmakuManager.loadSource(outcome.source)
+                when (DanmakuManager.loadSource(outcome.source)) {
+                    DanmakuLoadResult.OK ->
+                        AppSnackbar.show("弹幕加载成功 (${DanmakuManager.danmakuCount}条)")
+                    DanmakuLoadResult.EMPTY -> AppSnackbar.show("该弹幕内容为空")
+                    DanmakuLoadResult.FAILED -> AppSnackbar.show("弹幕加载失败")
+                    else -> Unit
+                }
             }
         }
     }
 
     fun loadDanmakuSource(source: String) {
         danmakuJob?.cancel()
-        danmakuJob = viewModelScope.launch { DanmakuManager.loadSource(source) }
+        danmakuJob = viewModelScope.launch {
+            when (DanmakuManager.loadSource(source)) {
+                DanmakuLoadResult.OK ->
+                    AppSnackbar.show("弹幕加载成功 (${DanmakuManager.danmakuCount}条)")
+                DanmakuLoadResult.EMPTY -> AppSnackbar.show("该弹幕内容为空")
+                DanmakuLoadResult.FAILED -> AppSnackbar.show("弹幕加载失败")
+                else -> Unit
+            }
+        }
     }
 
     // ================= 收藏 / 换源 =================

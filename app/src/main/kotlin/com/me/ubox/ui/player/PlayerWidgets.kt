@@ -618,7 +618,8 @@ fun EpisodePanel(
                 val selected = i == currentIdx
                 Box(
                     modifier = Modifier
-                        .height(40.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             when {
@@ -633,13 +634,13 @@ fun EpisodePanel(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                         ) { onSelect(i) }
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // 长集名自动换行完整显示 (不再单行省略).
                     Text(
                         text = epLabel(epNames, i),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                         fontSize = 14.sp,
                         color = if (selected) selectedAccent else fg,
                     )
@@ -697,24 +698,25 @@ fun EpisodeSelectDialog(
                     val selected = i == currentIdx
                     TvFocusable(
                         onTap = { onSelect(i) },
-                        modifier = Modifier.height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         autofocus = selected,
                         radius = 8.dp,
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                                 )
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
+                            // 长集名自动换行完整显示 (不再 2 行省略).
                             Text(
                                 text = epLabel(epNames, i),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                                 fontSize = if (selected) 15.sp else 14.sp,
                                 color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                             )

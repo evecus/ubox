@@ -80,6 +80,9 @@ object DanmakuManager {
     val status: StateFlow<DanmakuLoadStatus> = _status.asStateFlow()
 
     val hasDanmaku: Boolean get() = items.isNotEmpty()
+
+    /** 当前已加载的弹幕条数 (加载成功提示用). */
+    val danmakuCount: Int get() = items.size
     val attached: Boolean get() = view != null
 
     private fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()
