@@ -95,6 +95,7 @@ internal fun VodTouchScreen(
     val vod by vm.vod.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val flagIndex by vm.flagIndex.collectAsStateWithLifecycle()
+    val previewFlagIndex by vm.previewFlagIndex.collectAsStateWithLifecycle()
     val epIndex by vm.epIndex.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -118,7 +119,8 @@ internal fun VodTouchScreen(
     val fullscreen = ui.fullscreen
     val split = tablet && !fullscreen
     val g = groups.getOrNull(flagIndex)
-    val eps = g?.eps.orEmpty()
+    // 剧集列表展示"预览线路"的剧集; 播放用的 hasNext 仍跟随正在播放的线路.
+    val eps = groups.getOrNull(previewFlagIndex)?.eps.orEmpty()
     val hasNext = g != null && epIndex + 1 < g.urls.size
     val title = "${vm.title} · ${vm.epName()}"
     var previewMs by remember { mutableStateOf<Long?>(null) }
@@ -381,8 +383,8 @@ internal fun VodTouchScreen(
                                 if (groups.size > 1) {
                                     SourceRow(
                                         groups = groups,
-                                        flagIndex = flagIndex,
-                                        onSelect = vm::selectFlag,
+                                        flagIndex = previewFlagIndex,
+                                        onSelect = vm::previewFlag,
                                         dark = true,
                                     )
                                 }
@@ -390,8 +392,8 @@ internal fun VodTouchScreen(
                                     EpisodePanel(
                                         epNames = eps,
                                         count = eps.size,
-                                        currentIdx = epIndex,
-                                        onSelect = { i -> vm.selectEpisode(i); showEpisodes = false },
+                                        currentIdx = if (previewFlagIndex == flagIndex) epIndex else -1,
+                                        onSelect = { i -> vm.selectFlagAndEpisode(i); showEpisodes = false },
                                         dark = true,
                                         columns = 3,
                                         modifier = Modifier.padding(top = 8.dp),
@@ -444,13 +446,13 @@ internal fun VodTouchScreen(
                             )
                             if (groups.size > 1) {
                                 Spacer(Modifier.height(10.dp))
-                                SourceRow(groups = groups, flagIndex = flagIndex, onSelect = vm::selectFlag)
+                                SourceRow(groups = groups, flagIndex = previewFlagIndex, onSelect = vm::previewFlag)
                             }
                             if (eps.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
                                 Text("剧集 (${eps.size})", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                                 Spacer(Modifier.height(6.dp))
-                                EpisodeFlow(eps = eps, current = epIndex, onSelect = vm::selectEpisode)
+                                EpisodeFlow(eps = eps, current = if (previewFlagIndex == flagIndex) epIndex else -1, onSelect = vm::selectFlagAndEpisode)
                             }
                             Spacer(Modifier.height(16.dp))
                         }
@@ -501,13 +503,13 @@ internal fun VodTouchScreen(
                         )
                         if (groups.size > 1) {
                             Spacer(Modifier.height(10.dp))
-                            SourceRow(groups = groups, flagIndex = flagIndex, onSelect = vm::selectFlag)
+                            SourceRow(groups = groups, flagIndex = previewFlagIndex, onSelect = vm::previewFlag)
                         }
                         if (eps.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
                             Text("剧集 (${eps.size})", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                             Spacer(Modifier.height(6.dp))
-                            EpisodeFlow(eps = eps, current = epIndex, onSelect = vm::selectEpisode)
+                            EpisodeFlow(eps = eps, current = if (previewFlagIndex == flagIndex) epIndex else -1, onSelect = vm::selectFlagAndEpisode)
                         }
                         Spacer(Modifier.height(16.dp))
                     }

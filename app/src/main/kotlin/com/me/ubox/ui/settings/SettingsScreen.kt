@@ -68,6 +68,7 @@ import com.me.ubox.data.ConfigCache
 import com.me.ubox.data.HomePrefs
 import com.me.ubox.data.SiteFilter
 import com.me.ubox.data.ThemePrefs
+import com.me.ubox.data.VodPrefs
 import com.me.ubox.ui.dialogs.SiteBlacklistSheet
 import com.me.ubox.data.WatchProgress
 import com.me.ubox.data.live.LiveStore
@@ -133,6 +134,7 @@ fun SettingsScreen() {
     val themeMode by ThemePrefs.mode.collectAsStateWithLifecycle()
     var showDecoderPicker by remember { mutableStateOf(false) }
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
+    val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
     var showDanmuApi by remember { mutableStateOf(false) }
     var showEngineLog by remember { mutableStateOf(false) }
@@ -468,6 +470,12 @@ fun SettingsScreen() {
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showDecoderPicker = true },
+        )
+        SwitchRow(
+            title = "播放失败自动换线路",
+            subtitle = "点播播放失败时自动尝试下一条线路",
+            checked = autoSwitchLine,
+            onCheckedChange = { v -> VodPrefs.setAutoSwitchLine(v) },
         )
     }
 

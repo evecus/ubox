@@ -11,6 +11,7 @@ import com.me.ubox.data.PlayUrl
 import com.me.ubox.data.Site
 import com.me.ubox.data.SiteFilter
 import com.me.ubox.data.SpiderData
+import com.me.ubox.data.VodPrefs
 import com.me.ubox.data.WatchProgress
 import com.me.ubox.data.asList
 import com.me.ubox.data.parsePlayGroups
@@ -86,6 +87,13 @@ class VodViewModel(
 
     private val _flagIndex = MutableStateFlow(0)
     val flagIndex: StateFlow<Int> = _flagIndex.asStateFlow()
+
+    /**
+     * 剧集列表"当前展示"的线路 (可与正在播放的 [flagIndex] 不同).
+     * 点线路标签只改这个 -> 列表切到该线路的剧集, 但不换播放; 点剧集才把它提升为播放线路.
+     */
+    private val _previewFlagIndex = MutableStateFlow(0)
+    val previewFlagIndex: StateFlow<Int> = _previewFlagIndex.asStateFlow()
 
     private val _epIndex = MutableStateFlow(0)
     val epIndex: StateFlow<Int> = _epIndex.asStateFlow()
@@ -280,6 +288,7 @@ class VodViewModel(
         }
         triedFlags.clear()
         _flagIndex.value = 0
+        _previewFlagIndex.value = 0
         var ep = 0
         var pos = 0
         val saved = WatchProgress.load(siteKey, vodId)
@@ -304,6 +313,8 @@ class VodViewModel(
      * 所有线路都试过 / 只有一条线路 -> 返回 false, 由调用方显示错误.
      */
     private fun tryAutoSwitchFlag(): Boolean {
+        // 设置页"播放失败自动换线路"开关: 关闭后失败只报错, 不自动切线路.
+        if (!VodPrefs.autoSwitchLineNow) return false
         val groups = _groups.value
         if (groups.size < 2) return false
         val cur = _flagIndex.value
@@ -319,6 +330,7 @@ class VodViewModel(
             if (ep !in g.urls.indices) continue
             val pos = _positionMs.value
             _flagIndex.value = idx
+            _previewFlagIndex.value = idx
             _epIndex.value = ep
             AppSnackbar.show("线路「${groups[cur].flag}」播放失败, 已切换到「${g.flag}」")
             viewModelScope.launch { openCurrent(resumePos = pos.toInt()) }
@@ -387,12 +399,38 @@ class VodViewModel(
 
     // ================= 选源 / 选集 =================
 
-    /** 切换播放源 (线路): 保持集序号 (越界则回到第一集). */
+    /**
+     * 只切换"剧集列表展示"的线路, 不播放、不换当前播放线路.
+     * 点线路标签走这里 -> 下方剧集列表换成该线路的剧集, 播放器继续播原来的.
+     */
+    fun previewFlag(index: Int) {
+        val groups = _groups.value
+        if (index !in groups.indices || index == _previewFlagIndex.value) return
+        _previewFlagIndex.value = index
+    }
+
+    /**
+     * 点剧集: 先把剧集列表展示的线路提升为播放线路, 再播放该线路的第 [index] 集.
+     * 即"点其他线路的某一集 -> 切到该线路并播放这一集".
+     */
+    fun selectFlagAndEpisode(index: Int) {
+        val groups = _groups.value
+        val flag = _previewFlagIndex.value
+        val g = groups.getOrNull(flag) ?: return
+        if (index !in g.urls.indices) return
+        triedFlags.clear()
+        _flagIndex.value = flag
+        _epIndex.value = index
+        viewModelScope.launch { openCurrent(resumePos = 0) }
+    }
+
+    /** 切换播放源 (线路) 并立即播放: 保持集序号 (越界则回到第一集). */
     fun selectFlag(index: Int) {
         val groups = _groups.value
         if (index !in groups.indices || index == _flagIndex.value) return
         triedFlags.clear()
         _flagIndex.value = index
+        _previewFlagIndex.value = index
         if (_epIndex.value >= groups[index].urls.size) _epIndex.value = 0
         viewModelScope.launch { openCurrent(resumePos = 0) }
     }
@@ -403,6 +441,7 @@ class VodViewModel(
         if (!start) return
         viewModelScope.launch {
             triedFlags.clear()
+            _previewFlagIndex.value = _flagIndex.value
             _epIndex.value = index
             openCurrent(resumePos = 0)
         }
@@ -412,6 +451,7 @@ class VodViewModel(
         if (_epIndex.value <= 0) return
         viewModelScope.launch {
             triedFlags.clear()
+            _previewFlagIndex.value = _flagIndex.value
             _epIndex.value = _epIndex.value - 1
             openCurrent(resumePos = 0)
         }
@@ -425,6 +465,7 @@ class VodViewModel(
         }
         viewModelScope.launch {
             triedFlags.clear()
+            _previewFlagIndex.value = _flagIndex.value
             _epIndex.value = _epIndex.value + 1
             openCurrent(resumePos = 0)
         }

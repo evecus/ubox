@@ -155,6 +155,7 @@ fun VodScreen(
     val vod by vm.vod.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val flagIndex by vm.flagIndex.collectAsStateWithLifecycle()
+    val previewFlagIndex by vm.previewFlagIndex.collectAsStateWithLifecycle()
     val epIndex by vm.epIndex.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -270,6 +271,7 @@ fun VodScreen(
                 vm = vm,
                 groups = groups,
                 flagIndex = flagIndex,
+                previewFlagIndex = previewFlagIndex,
                 epIndex = epIndex,
                 detailLoading = detailLoading,
                 detailError = detailError,
@@ -385,9 +387,10 @@ fun VodScreen(
         EpisodePickerDialog(
             groups = groups,
             flagIndex = flagIndex,
+            previewFlagIndex = previewFlagIndex,
             epIndex = epIndex,
-            onSelectFlag = vm::selectFlag,
-            onSelectEp = { i -> vm.selectEpisode(i); showEpisodes = false },
+            onSelectFlag = vm::previewFlag,
+            onSelectEp = { i -> vm.selectFlagAndEpisode(i); showEpisodes = false },
             onDismiss = { showEpisodes = false },
         )
     }
@@ -422,6 +425,7 @@ private fun SmallLayout(
     vm: VodViewModel,
     groups: List<PlayUrl>,
     flagIndex: Int,
+    previewFlagIndex: Int,
     epIndex: Int,
     detailLoading: Boolean,
     detailError: String,
@@ -445,11 +449,13 @@ private fun SmallLayout(
 ) {
     val context = LocalContext.current
     val g = groups.getOrNull(flagIndex)
-    val total = g?.eps?.size ?: 0
+    // 剧集网格跟随"预览线路"; 播放地址显示仍用正在播放的 g.
+    val previewG = groups.getOrNull(previewFlagIndex)
+    val total = previewG?.eps?.size ?: 0
     // 正序/倒序 + 分页 (TV 详情页本地状态, 不影响手机/平板与 ViewModel).
     var reverse by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(0) }
-    LaunchedEffect(flagIndex) { if (flagIndex >= 0) { page = 0; reverse = false } }
+    LaunchedEffect(previewFlagIndex) { if (previewFlagIndex >= 0) { page = 0; reverse = false } }
     val PAGE_SIZE = 20
     val paged = total > PAGE_SIZE
     val pageCount = if (total <= 0) 0 else (total + PAGE_SIZE - 1) / PAGE_SIZE
@@ -462,7 +468,7 @@ private fun SmallLayout(
     val des = com.me.ubox.data.JsonUtil.optStringOrNull(vod, "vod_content").orEmpty()
 
     // 剧集网格列数 (对照 NovaTV refreshList: 按最长集名自适应 2~6 列).
-    val maxChars = remember(g) { g?.eps?.maxOfOrNull { it.length } ?: 0 }
+    val maxChars = remember(previewG) { previewG?.eps?.maxOfOrNull { it.length } ?: 0 }
     // 剧集格放大后 (56dp 高 / 20sp 字) 每行列数相应减少: 最多 8 列.
     val cols = when {
         maxChars <= 5 -> 8
@@ -473,15 +479,15 @@ private fun SmallLayout(
     }
     val gridState = rememberLazyGridState()
     // 当前播放集变化 / 换线路 / 切正倒序: 自动翻到所在分页 (对照 NovaTV 选中集定位).
-    LaunchedEffect(epIndex, flagIndex, reverse, total) {
+    LaunchedEffect(epIndex, previewFlagIndex, reverse, total) {
         if (paged) {
-            val pos = ordered.indexOf(epIndex)
+            val pos = ordered.indexOf(if (previewFlagIndex == flagIndex) epIndex else -1)
             if (pos >= 0) page = pos / PAGE_SIZE
         }
     }
     // 翻页 / 选中变化后: 把当前集滚到可见区 (留出上一行).
-    LaunchedEffect(safePage, epIndex, reverse, total, cols) {
-        val idx = pageItems.indexOf(epIndex)
+    LaunchedEffect(safePage, epIndex, previewFlagIndex, reverse, total, cols) {
+        val idx = pageItems.indexOf(if (previewFlagIndex == flagIndex) epIndex else -1)
         runCatching { gridState.scrollToItem(if (idx >= 0) maxOf(0, idx - cols) else 0) }
     }
 
@@ -582,8 +588,8 @@ private fun SmallLayout(
         if (groups.size > 1) {
             LazyRow(modifier = Modifier.padding(horizontal = 50.dp - TvFocusRoom), contentPadding = PaddingValues(TvFocusRoom), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(groups) { i, it ->
-                    TvFocusable(onTap = { vm.selectFlag(i) }, radius = 10.dp, focusScale = 1.0f) {
-                        FlagChip(name = it.flag, selected = i == flagIndex, onClick = { vm.selectFlag(i) }, interactive = false, large = true)
+                    TvFocusable(onTap = { vm.previewFlag(i) }, radius = 10.dp, focusScale = 1.0f) {
+                        FlagChip(name = it.flag, selected = i == previewFlagIndex, onClick = { vm.previewFlag(i) }, interactive = false, large = true)
                     }
                 }
             }
@@ -627,9 +633,9 @@ private fun SmallLayout(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(pageItems) { _, realIdx ->
-                        val sel = realIdx == epIndex
-                        val name = g?.eps?.getOrNull(realIdx).orEmpty()
-                        NovaSeriesCell(name = name.ifEmpty { "第${realIdx + 1}集" }, selected = sel) { vm.selectEpisode(realIdx) }
+                        val sel = previewFlagIndex == flagIndex && realIdx == epIndex
+                        val name = previewG?.eps?.getOrNull(realIdx).orEmpty()
+                        NovaSeriesCell(name = name.ifEmpty { "第${realIdx + 1}集" }, selected = sel) { vm.selectFlagAndEpisode(realIdx) }
                     }
                 }
             }
@@ -1129,12 +1135,13 @@ private fun FullscreenPlayer(
 private fun EpisodePickerDialog(
     groups: List<PlayUrl>,
     flagIndex: Int,
+    previewFlagIndex: Int,
     epIndex: Int,
     onSelectFlag: (Int) -> Unit,
     onSelectEp: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val g = groups.getOrNull(flagIndex)
+    val g = groups.getOrNull(previewFlagIndex)
     val maxLen = g?.eps?.maxOfOrNull { it.length } ?: 3
     val columns = when {
         maxLen <= 3 -> 6
@@ -1157,7 +1164,7 @@ private fun EpisodePickerDialog(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         itemsIndexed(groups) { i, item ->
                             TvFocusable(onTap = { onSelectFlag(i) }, radius = 8.dp, focusScale = 1.0f) {
-                                FlagChip(name = item.flag, selected = i == flagIndex, onClick = { onSelectFlag(i) }, interactive = false)
+                                FlagChip(name = item.flag, selected = i == previewFlagIndex, onClick = { onSelectFlag(i) }, interactive = false)
                             }
                         }
                     }
@@ -1166,7 +1173,7 @@ private fun EpisodePickerDialog(
                 if (g != null) {
                     // 先滚到当前集附近, 再让它 autofocus (懒网格里未组合的项无法获得焦点).
                     val pickState = rememberLazyGridState(
-                        initialFirstVisibleItemIndex = maxOf(0, epIndex - columns),
+                        initialFirstVisibleItemIndex = maxOf(0, (if (previewFlagIndex == flagIndex) epIndex else 0) - columns),
                     )
                     LazyVerticalGrid(
                         state = pickState,
@@ -1177,7 +1184,7 @@ private fun EpisodePickerDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         itemsIndexed(g.eps) { i, name ->
-                            val selected = i == epIndex
+                            val selected = previewFlagIndex == flagIndex && i == epIndex
                             TvFocusable(
                                 onTap = { onSelectEp(i) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
