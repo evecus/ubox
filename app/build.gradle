@@ -130,6 +130,8 @@ dependencies {
     implementation "androidx.media3:media3-exoplayer-hls:1.11.1"
     // 播放走 OkHttp (信任所有证书 + 共享 DNS + IDN 域名), 对齐原版 mpv 不校验 TLS 的行为.
     implementation "androidx.media3:media3-datasource-okhttp:1.11.1"
+    // Transformer: 下载页"转 MP4"按钮, 把本地 m3u8/ts 转封装成单个 mp4 (不重新编码).
+    implementation "androidx.media3:media3-transformer:1.11.1"
 
     // NextLib: media3 的 FFmpeg/dav1d 软解扩展 (Next Player 的库, Maven Central 预编译).
     // 版本号格式 = media3版本-nextlib版本, 必须与上面的 media3 版本一致.

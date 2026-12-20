@@ -19,14 +19,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.me.ubox.TvMode
 import com.me.ubox.data.DownloadEpisode
@@ -79,6 +85,13 @@ fun DownloadScreen(
 
     val selected = selectedId?.let { id -> tasks.firstOrNull { it.id == id } }
 
+    // 是否已能写 /sdcard/Download/UBox. 从系统设置页授权回来 (ON_RESUME) 时重新检测.
+    var publicOk by remember { mutableStateOf(DownloadStore.publicWritable()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { publicOk = DownloadStore.publicWritable() }
+    val requestStorage = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { publicOk = DownloadStore.publicWritable() }
+
     Scaffold(
         topBar = {
             SimpleTopBar(
@@ -89,15 +102,21 @@ fun DownloadScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            if (selected != null) {
-                TaskDetail(
-                    task = selected,
-                    onPlay = { ep -> onPlayLocal(selected, ep) },
-                    onRetry = { DownloadService.action(context, DownloadService.ACTION_RETRY, selected.id) },
-                )
-            } else {
-                TaskList(tasks = tasks, onOpen = { selectedId = it.id })
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            if (!publicOk) {
+                StorageBanner(onGrant = { grantStorage(context) { requestStorage.launch(it) } })
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (selected != null) {
+                    TaskDetail(
+                        task = selected,
+                        onPlay = { ep -> onPlayLocal(selected, ep) },
+                        onRetry = { DownloadService.action(context, DownloadService.ACTION_RETRY, selected.id) },
+                        onConvert = { ep -> DownloadService.convert(context, selected.id, ep.index) },
+                    )
+                } else {
+                    TaskList(tasks = tasks, onOpen = { selectedId = it.id })
+                }
             }
         }
     }
@@ -105,6 +124,46 @@ fun DownloadScreen(
     // TV 返回键: 任务详情先退回列表, 列表再退出页面.
     androidx.activity.compose.BackHandler(enabled = selected != null && remote) {
         selectedId = null
+    }
+}
+
+/** 未授权时的提示条: 说明文件会先放在私有目录, 并给出授权入口. */
+@Composable
+private fun StorageBanner(onGrant: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "未授予文件访问权限, 视频暂存在 App 私有目录. 授权后新下载和转换出的 MP4 会保存到 Download/UBox.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onGrant) { Text("去授权") }
+    }
+}
+
+/** Android 11+ 跳"所有文件访问权限"设置页; 10 及以下走运行时存储权限. */
+private fun grantStorage(context: android.content.Context, requestRuntime: (String) -> Unit) {
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val uri = android.net.Uri.parse("package:${context.packageName}")
+        val tries = listOf(
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri),
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+        )
+        for (i in tries) {
+            try {
+                context.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) { /* 试下一个 */ }
+        }
+        AppSnackbar.show("无法打开授权页面, 请在系统设置里手动给 UBox 授予\"所有文件访问权限\"")
+    } else {
+        requestRuntime(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 }
 
@@ -182,6 +241,7 @@ private fun TaskDetail(
     task: DownloadTask,
     onPlay: (DownloadEpisode) -> Unit,
     onRetry: () -> Unit,
+    onConvert: (DownloadEpisode) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -203,7 +263,7 @@ private fun TaskDetail(
         ) {
             itemsIndexed(task.episodes) { _, ep ->
                 TvFocusable(onTap = { if (ep.state == DownloadState.DONE) onPlay(ep) }, radius = 8.dp) {
-                    EpisodeRow(ep = ep, onPlay = { onPlay(ep) })
+                    EpisodeRow(ep = ep, onPlay = { onPlay(ep) }, onConvert = { onConvert(ep) })
                 }
             }
         }
@@ -211,8 +271,8 @@ private fun TaskDetail(
 }
 
 @Composable
-private fun EpisodeRow(ep: DownloadEpisode, onPlay: () -> Unit) {
-    val canPlay = ep.state == DownloadState.DONE && ep.localPath.isNotEmpty()
+private fun EpisodeRow(ep: DownloadEpisode, onPlay: () -> Unit, onConvert: () -> Unit) {
+    val canPlay = ep.state == DownloadState.DONE && ep.localPath.isNotEmpty() && !ep.converting
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -226,21 +286,44 @@ private fun EpisodeRow(ep: DownloadEpisode, onPlay: () -> Unit) {
             Text(ep.name.ifEmpty { "第${ep.index + 1}集" }, fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            val info = when (ep.state) {
-                DownloadState.DONE -> "已下载 · ${formatBytes(ep.bytes)} · 点击播放"
-                DownloadState.DOWNLOADING -> "下载中 ${ep.progress}%"
-                DownloadState.FAILED -> "失败: ${ep.error}"
-                DownloadState.PAUSED -> "已暂停"
+            val info = when {
+                ep.converting ->
+                    if (ep.convertProgress > 0) "转换 MP4 中 ${ep.convertProgress}%" else "转换 MP4 中…"
+                ep.convertError.isNotEmpty() -> ep.convertError + " (原文件已保留)"
+                ep.state == DownloadState.DONE && ep.converted ->
+                    "MP4 · ${formatBytes(ep.bytes)} · 点击播放"
+                ep.state == DownloadState.DONE -> "已下载 · ${formatBytes(ep.bytes)} · 点击播放"
+                ep.state == DownloadState.DOWNLOADING -> "下载中 ${ep.progress}%"
+                ep.state == DownloadState.FAILED -> "失败: ${ep.error}"
+                ep.state == DownloadState.PAUSED -> "已暂停"
                 else -> "等待中"
             }
-            Text(info, fontSize = 12.sp, color = if (ep.state == DownloadState.FAILED)
+            val isError = ep.state == DownloadState.FAILED || (ep.convertError.isNotEmpty() && !ep.converting)
+            Text(info, fontSize = 12.sp, color = if (isError)
                 MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             if (ep.state == DownloadState.DOWNLOADING) {
                 Spacer(Modifier.height(4.dp))
                 LinearProgressIndicator(progress = { ep.progress / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp))
             }
+            if (ep.converting) {
+                Spacer(Modifier.height(4.dp))
+                if (ep.convertProgress > 0) {
+                    LinearProgressIndicator(progress = { ep.convertProgress / 100f },
+                        modifier = Modifier.fillMaxWidth().height(3.dp))
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp)) // 不确定进度
+                }
+            }
+        }
+        if (ep.canConvert()) {
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onConvert,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) { Text(if (ep.convertError.isNotEmpty()) "重试转换" else "转 MP4", fontSize = 12.sp) }
         }
         if (canPlay) {
+            Spacer(Modifier.width(8.dp))
             Icon(Icons.Filled.PlayArrow, contentDescription = "播放", tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp))
         }
