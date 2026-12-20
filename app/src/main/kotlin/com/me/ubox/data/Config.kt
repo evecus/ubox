@@ -1,6 +1,7 @@
 package com.me.ubox.data
 
 import android.app.Application
+import com.github.catvod.parser.ParseConfig
 import com.me.ubox.engine.EngineClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,8 @@ class Config(var url: String) {
         lineSource = meta.optString("lineSource")
         parseSites(sitesRaw)
         if (sites.isEmpty()) return false
+        // 缓存命中同样恢复解析接口 (网盘/网页解析链).
+        ParseConfig.apply(map)
         meta.optString("url").takeIf { it.isNotEmpty() }?.let { url = it }
         rawText = entry.text
         fromCache = true
@@ -141,6 +144,8 @@ class Config(var url: String) {
                 spiderRaw = JsonUtil.optStringOrNull(map, "spider") ?: ""
                 danmakuApi = (JsonUtil.optStringOrNull(map, "danmaku") ?: "").trim()
                 parseSites(sitesRaw)
+                // 网盘/网页解析链: 解析接口/flags/rules (对齐 NovaTV ApiConfig).
+                ParseConfig.apply(map)
                 rawText = text
                 fromCache = false
                 url = current
@@ -545,6 +550,7 @@ object ConfigStore {
         if (text.isEmpty()) {
             // 清除配置: 一并清空 spider 工作目录, 不留任何旧配置产物.
             resetSpiderWorkDir()
+            ParseConfig.clear()
             saveUrl("")
             saveLines(emptyList(), "")
             _danmakuApi.value = ""
