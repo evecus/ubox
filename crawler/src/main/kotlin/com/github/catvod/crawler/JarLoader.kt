@@ -100,7 +100,7 @@ class JarLoader {
             if (!cacheDir.exists()) cacheDir.mkdirs()
             // Android 14+ DCL 只读强制: 先置只读再构造 loader.
             ensureReadOnly(jar)
-            val classLoader = DexClassLoader(jar, cacheDir.absolutePath, null, App.get().classLoader)
+            val classLoader = DexClassLoader(jar, cacheDir.absolutePath, cacheDir.absolutePath, App.get().classLoader)
             injectProxyPort(classLoader)
             injectProtectedClassLoader(classLoader)
             var count = 0
@@ -440,7 +440,16 @@ class JarLoader {
         val jarKey = getProxyJarKey(params)
         val classLoader = classLoaders[jarKey]
         injectProxyPort(classLoader)
-        return invokeProxy(resolveProxyMethod(jarKey, classLoader), params)
+        val first = invokeProxy(resolveProxyMethod(jarKey, classLoader), params)
+        if (first != null) return first
+        // 对照 NovaTV JarLoader.proxyInvoke: 本源 jar 没处理, 依次尝试其余已加载的 jar
+        // (网盘源常把代理放在主 jar, 而站点自带另一个 jar 时 recent/siteKey 会指错).
+        for ((key, loader) in classLoaders) {
+            if (key == jarKey) continue
+            val rs = invokeProxy(resolveProxyMethod(key, loader), params)
+            if (rs != null) return rs
+        }
+        return null
     }
 
     /// 取 jar 的静态代理方法; 缓存里没有时从 classLoader 懒解析并补回缓存 (自愈).

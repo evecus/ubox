@@ -110,10 +110,14 @@ class ControlServer : NanoHTTPD {
             if (rs == null || rs.size < 3) {
                 return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "500")
             }
+            // 网盘类 jar (夸克/UC/阿里等) 的代理会自己构造 NanoHTTPD.Response
+            // (206 分段 / Content-Range 等), 放在 rs[0] 里; 对照 NovaTV RemoteServer.getProxy 原样返回.
+            (rs[0] as? Response)?.let { return it }
             val mime = rs[1] as? String ?: "application/octet-stream"
             val code = (rs[0] as? Number)?.toInt() ?: 200
             val status = Response.Status.lookup(code) ?: Response.Status.OK
             val stream: InputStream? = when (val data = rs[2]) {
+                null -> ByteArrayInputStream(ByteArray(0))
                 is InputStream -> data
                 is ByteArray -> ByteArrayInputStream(data)
                 is String -> ByteArrayInputStream(data.toByteArray(Charsets.UTF_8))

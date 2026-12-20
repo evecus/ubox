@@ -35,6 +35,18 @@ object PlayResolver {
                 proxyAddress.substring(0, proxyAddress.indexOf("/proxy"))
             } else ""
 
+            // 对照 NovaTV SourceViewModel.normalizePlayerResult / PlayFragment:
+            // 网盘源 (夸克/UC/阿里/百度...) 的 url 常是 JSON 数组 ["原画","http://..","超清","http://.."]
+            // (清晰度名称与地址交替), 以前整串被当成"伪协议地址"送去 do=js 代理, 必然播不了.
+            // 数组里每项先做 proxy:// / video:// 替换, 再取第一个含 http 的地址.
+            val trimmed = url.trim()
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                url = firstUrlOfArray(trimmed, serverAddress)
+            }
+            // video:// 前缀 = 交给嗅探/直链, 去掉前缀后按直链播放.
+            if (url.startsWith("video://")) url = url.substring("video://".length)
+            if (url.startsWith("//")) url = "http:$url"
+
             // js spider own proxy pass-through (proxy://do=js&...)
             // 原版 DefaultConfig.checkReplaceProxy: proxy:// → http://127.0.0.1:9978/proxy?
             // 引擎未就绪时 serverAddress 为空, 此时拼出来的是相对地址必然转圈, 直接判失败.
@@ -50,8 +62,10 @@ object PlayResolver {
                 val parseFlag = parse == 1 || parse == true
                 if (jx.startsWith("http") && parseFlag) {
                     url = jx
-                } else if (serverAddress.isNotEmpty() && url.isNotEmpty()) {
-                    // relative / pseudo-protocol url -> js own proxy
+                } else if (serverAddress.isNotEmpty() && url.isNotEmpty() &&
+                    (site.api.endsWith(".js") || site.api.contains(".js?"))
+                ) {
+                    // relative / pseudo-protocol url -> js own proxy (仅 js 源; jar 源没有 do=js 代理)
                     url = "$serverAddress/proxy?do=js&siteType=${site.type}" +
                         "&siteKey=${java.net.URLEncoder.encode(site.key, "UTF-8")}" +
                         "&url=${java.net.URLEncoder.encode(url, "UTF-8")}"
@@ -70,9 +84,35 @@ object PlayResolver {
         }
     }
 
+    /** 数组形式的 url: 逐项替换 proxy:// / video:// 后取第一个含 http 的地址. */
+    private fun firstUrlOfArray(text: String, serverAddress: String): String {
+        return try {
+            val arr = org.json.JSONArray(text)
+            for (i in 0 until arr.length()) {
+                var item = arr.optString(i, "")
+                if (item.startsWith("proxy://") && serverAddress.isNotEmpty()) {
+                    item = "$serverAddress/proxy?${item.substring("proxy://".length)}"
+                } else if (item.startsWith("video://")) {
+                    item = item.substring("video://".length)
+                }
+                if (item.contains("http")) return item
+            }
+            ""
+        } catch (_: Exception) {
+            text
+        }
+    }
+
+    /** 同时支持 "header" 与 "headers" 两种字段 (NovaTV getHeaders). */
     private fun headerMap(json: JSONObject): MutableMap<String, String> {
+        val out = headerMapOf(json.opt("header"))
+        out.putAll(headerMapOf(json.opt("headers")))
+        return out
+    }
+
+    private fun headerMapOf(raw: Any?): MutableMap<String, String> {
         val out = mutableMapOf<String, String>()
-        var header: Any? = json.opt("header")
+        var header: Any? = raw
         if (header is String && header.isNotEmpty()) {
             val decoded = decodeJson(header)
             if (decoded != null) {
