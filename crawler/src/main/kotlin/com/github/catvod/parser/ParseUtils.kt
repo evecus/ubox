@@ -21,26 +21,28 @@ object ParseUtils {
      * 解析 json 解析接口的返回 (对齐 NovaTV Utils.jsonParse).
      * 返回含 url/header 的 JSONObject, 失败返回 null.
      */
-    fun jsonParse(input: String, json: String): JSONObject? = try {
-        val root = JSONObject(json)
-        val data = root.optJSONObject("data")
-        var url = (data ?: root).optString("url", root.optString("url", ""))
-        if (url.startsWith("//")) url = "https:$url"
-        if (!url.startsWith("http")) return null
-        if (url == input && (isVip(url) || !VideoParseRuler.isVideoFormat(url))) return null
-        if (isBlackVodUrl(url)) return null
+    fun jsonParse(input: String, json: String): JSONObject? {
+        return try {
+            val root = JSONObject(json)
+            val data = root.optJSONObject("data")
+            var url = (data ?: root).optString("url", root.optString("url", ""))
+            if (url.startsWith("//")) url = "https:$url"
+            if (!url.startsWith("http")) return null
+            if (url == input && (isVip(url) || !VideoParseRuler.isVideoFormat(url))) return null
+            if (isBlackVodUrl(url)) return null
 
-        val headers = JSONObject()
-        root.optString("user-agent", "").trim().let { if (it.isNotEmpty()) headers.put("User-Agent", " $it") }
-        root.optString("referer", "").trim().let { if (it.isNotEmpty()) headers.put("Referer", " $it") }
-        fixJsonVodHeader(headers, input, url)
+            val headers = JSONObject()
+            root.optString("user-agent", "").trim().let { if (it.isNotEmpty()) headers.put("User-Agent", " $it") }
+            root.optString("referer", "").trim().let { if (it.isNotEmpty()) headers.put("Referer", " $it") }
+            fixJsonVodHeader(headers, input, url)
 
-        JSONObject().apply {
-            put("header", headers)
-            put("url", url)
+            JSONObject().apply {
+                put("header", headers)
+                put("url", url)
+            }
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        null
     }
 
     private fun isBlackVodUrl(url: String): Boolean =

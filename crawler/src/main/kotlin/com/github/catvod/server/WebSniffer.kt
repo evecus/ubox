@@ -2,9 +2,11 @@ package com.github.catvod.server
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -82,11 +84,12 @@ object WebSniffer {
                 }
                 cookies(headers)
 
-                val ua = headers.firstOrNull { it.key.equals("User-Agent", true) }?.value
+                val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
                 if (!ua.isNullOrBlank()) wv.settings.userAgentString = ua
 
                 wv.webViewClient = object : WebViewClient() {
-                    override fun onReceivedSslError(view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.webkit.SslError?) {
+                    @SuppressLint("WebViewClientOnReceivedSslError")
+                    override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                         try { handler?.proceed() } catch (_: Throwable) {}
                     }
 
@@ -154,7 +157,7 @@ object WebSniffer {
 
     private fun cookies(headers: Map<String, String>) {
         try {
-            val cookie = headers.firstOrNull { it.key.equals("Cookie", true) }?.value
+            val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.value
             if (!cookie.isNullOrBlank()) {
                 CookieManager.getInstance().setAcceptCookie(true)
             }

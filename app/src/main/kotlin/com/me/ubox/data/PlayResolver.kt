@@ -249,21 +249,23 @@ object PlayResolver {
         return "$serverAddress/proxy?${url.substring("proxy://".length)}"
     }
 
-    private fun firstUrlOfArray(raw: String): String = try {
-        val arr = JSONArray(raw)
-        for (i in 0 until arr.length()) {
-            val item = arr.opt(i)
-            val u = if (item is String) {
-                item
-            } else if (item is JSONObject) {
-                item.optString("url", "")
-            } else ""
-            val picked = if (u.contains("$")) u.substringAfterLast("$") else u
-            if (picked.startsWith("http") || picked.contains("://")) return picked
+    private fun firstUrlOfArray(raw: String): String {
+        return try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                val u = if (item is String) {
+                    item
+                } else if (item is JSONObject) {
+                    item.optString("url", "")
+                } else ""
+                val picked = if (u.contains("$")) u.substringAfterLast("$") else u
+                if (picked.startsWith("http") || picked.contains("://")) return picked
+            }
+            ""
+        } catch (_: Exception) {
+            ""
         }
-        ""
-    } catch (_: Exception) {
-        ""
     }
 
     private fun headerMap(json: JSONObject): MutableMap<String, String> {
