@@ -38,6 +38,9 @@ class Config(var url: String) {
     /** 主 jar 加载失败的可读原因 (空 = 未尝试或成功). 供设置页展示. */
     var jarError: String = ""
 
+    /** 本次 apply 成功加载的主 jar (换配置后据此清理不再引用的旧 jar). */
+    private var activeJar: File? = null
+
     /** 集合配置 ({"urls":[...]}) 的线路列表; 当前生效的是 [url] 对应那条. */
     var lines: List<ConfigLine> = emptyList()
     var lineSource: String = ""
@@ -281,6 +284,28 @@ class Config(var url: String) {
         return jar.isEmpty() && !(api.endsWith(".js") || api.contains(".js?"))
     }
 
+    /**
+     * 删除不再被引用的旧主 jar, 只保留本次 apply 实际加载成功的那个.
+     *
+     * 换配置/切线路后, 旧配置下载过的 main_<hash>.jar 会残留在 filesDir 里持续堆积.
+     * 这里在 apply 成功后调用: 保留 [activeJar] (当前 spider 对应的 jar), 其余 main_*.jar
+     * 一律删除. 若本次配置没有主 jar (spider 为空 / 加载失败), activeJar 为 null, 则清空全部.
+     * 注意: 引擎侧 SpiderLoader 不再持有被删 jar 的 classloader (进程重启会彻底重建),
+     * 且清理只删 main_*.jar, 不碰 config_cache/ 与站点自带 jar.
+     */
+    fun cleanupOldJars() {
+        try {
+            val keep = activeJar?.name
+            Ctx.filesDir.listFiles { f ->
+                f.isFile &&
+                    f.name.startsWith("main_") &&
+                    f.name.endsWith(".jar") &&
+                    f.name != keep
+            }?.forEach { it.delete() }
+        } catch (_: Exception) {
+        }
+    }
+
     // ---------------------------------------------------------------- spider jar
 
     companion object {
@@ -473,6 +498,8 @@ class Config(var url: String) {
                 jarError = "引擎加载 jar 失败: $url ($loadErr)"
                 return false
             }
+            // 记录本次成功加载的 jar, 供换配置后清理旧 jar 时保留.
+            activeJar = file
             return true
         } catch (e: Exception) {
             // 典型: 存储目录不可用 / 插件未注册.
@@ -541,6 +568,8 @@ object ConfigStore {
                 }
                 return Pair(false, "引擎初始化失败")
             }
+            // 换配置成功后清理旧 jar: 只保留当前生效的 main_<hash>.jar, 防止反复换配置堆积.
+            config.cleanupOldJars()
             saveUrl(config.url)
             saveLines(config.lines, config.lineSource)
             if (!hitCache) config.saveToCache()

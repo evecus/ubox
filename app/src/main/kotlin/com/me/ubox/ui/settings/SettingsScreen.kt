@@ -1070,12 +1070,16 @@ private var restartScheduled = false
 
 /**
  * 配置/线路切换后重启应用 (对照原版 ModelSettingFragment.restartAppAfterConfigChanged):
- * Toast 提示 + 2.5s 延迟后启动 Launch Intent (FLAG_ACTIVITY_CLEAR_TOP) 并杀进程.
+ * Toast 提示 + 2.5s 延迟后由系统 AlarmManager 拉起新的 MainActivity 并杀掉当前进程.
  *
  * 为什么必须重启而不是只刷 StateFlow: ConfigStore.loaded 变化只驱动了监听它的 UI,
  * 但自绘返回栈里的二级页 (详情/播放/浏览) 与各 VM 缓存 (首页 tabStates、
  * 保活的 SearchResultsViewModel) 仍持旧站源数据, 引擎 spider 实例同理;
  * 整个进程重建才能保证切换彻底 (对照原版 System.exit(0) 的效果).
+ *
+ * 关键: 不能 "startActivity 后立刻 killProcess" —— MainActivity 与设置页同属一个进程,
+ * 进程被杀时新 Activity 尚未创建完成, 表现为"提示重启却直接退出 APP". 必须把拉起动作
+ * 交给系统 AlarmManager 持有的 PendingIntent, 当前进程退出后系统仍能创建新进程.
  */
 private fun restartAppAfterConfigChanged(
     context: android.content.Context,
@@ -1085,12 +1089,31 @@ private fun restartAppAfterConfigChanged(
     restartScheduled = true
     com.me.ubox.ui.AppSnackbar.show("配置已切换, 即将自动重启应用")
     scope.launch {
+        // 留出时间让用户看到提示, 再安排系统级重启.
         delay(2500)
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        if (intent != null) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            context.startActivity(intent)
-        }
+
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, com.me.ubox.ui.MainActivity::class.java)
+        // 清掉旧 task, 让重启后回到干净的初始页面.
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+
+        // PendingIntent 由系统持有: 当前进程被杀后, 闹钟到点仍可拉起新进程的 MainActivity.
+        val pendingIntent = android.app.PendingIntent.getActivity(
+            context,
+            1001,
+            launchIntent,
+            android.app.PendingIntent.FLAG_ONE_SHOT or
+                android.app.PendingIntent.FLAG_IMMUTABLE or
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val alarm = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        // setAlarmClock 精确触发且不受 Doze / 后台启动限制影响, 也无需精确闹钟权限.
+        alarm.setAlarmClock(
+            android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 300, pendingIntent),
+            pendingIntent,
+        )
+
+        // 结束旧进程; 新进程由上面的系统闹钟拉起.
         android.os.Process.killProcess(android.os.Process.myPid())
         exitProcess(0)
     }
