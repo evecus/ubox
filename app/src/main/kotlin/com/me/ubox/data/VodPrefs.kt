@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 object VodPrefs {
 
     private const val KEY_AUTO_SWITCH_LINE = "vod_auto_switch_line"
-    private const val KEY_DEBUG_OPEN = "vod_debug_open"
 
     /** 播放失败自动换线路, 默认 true. */
     private val _autoSwitchLine by lazy {
@@ -27,16 +26,5 @@ object VodPrefs {
     fun setAutoSwitchLine(v: Boolean) {
         _autoSwitchLine.value = v
         Ctx.prefs.edit().putBoolean(KEY_AUTO_SWITCH_LINE, v).apply()
-    }
-
-    /** 源调试开关: 开启后 js 源远程 api 不走 7 天缓存, 改网盘源脚本即时生效. */
-    private val _debugOpen by lazy {
-        MutableStateFlow(Ctx.prefs.getBoolean(KEY_DEBUG_OPEN, false))
-    }
-    val debugOpen: StateFlow<Boolean> get() = _debugOpen.asStateFlow()
-
-    fun setDebugOpen(v: Boolean) {
-        _debugOpen.value = v
-        Ctx.prefs.edit().putBoolean(KEY_DEBUG_OPEN, v).apply()
     }
 }

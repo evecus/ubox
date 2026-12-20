@@ -43,20 +43,14 @@ object JSRuntime {
             Loge.i("echo-loadModule $target")
             val m: Matcher = URL_JOIN.matcher(target)
             if (m.find()) {
-                // 对照 NovaTV FileUtils.loadModule 的 DEBUG_OPEN 行为: 调试开关打开时不读缓存,
-                // 改远程 js (网盘源脚本等) 保存即生效, 不用等 7 天缓存过期.
-                if (debugOpen()) {
-                    rel = fetch(target, null)
-                } else {
-                    val cache = getCache(Md5.encode(target))
-                    rel = cache
-                    if (cache.isEmpty()) {
-                        val netStr = fetch(target, null)
-                        if (netStr.isNotEmpty()) {
-                            setCache(CACHE_TTL, Md5.encode(target), netStr)
-                        }
-                        rel = netStr
+                val cache = getCache(Md5.encode(target))
+                rel = cache
+                if (cache.isEmpty()) {
+                    val netStr = fetch(target, null)
+                    if (netStr.isNotEmpty()) {
+                        setCache(CACHE_TTL, Md5.encode(target), netStr)
                     }
+                    rel = netStr
                 }
             } else if (target.startsWith("assets://")) {
                 rel = getAsOpen(target.substring(9))
@@ -88,16 +82,6 @@ object JSRuntime {
             Loge.e("echo-loadModule-error " + e.message)
         }
         return rel
-    }
-
-    /// 源调试开关: 与 app 侧 VodPrefs 同一 prefs 文件 ("ubox") 同一 key ("vod_debug_open"),
-    /// crawler 模块不依赖 app 模块, 直接按字符串读取 (改 key 时两处同步).
-    private fun debugOpen(): Boolean {
-        return try {
-            App.prefs("ubox").getBoolean("vod_debug_open", false)
-        } catch (e: Exception) {
-            false
-        }
     }
 
     fun isAsFile(name: String, dir: String): Boolean {
@@ -203,9 +187,9 @@ object JSRuntime {
     }
 
     fun getExternalCachePath(): String {
-        val externalCacheDir = App.context().externalCacheDir
+        val externalCacheDir = App.get().externalCacheDir
         if (externalCacheDir == null) {
-            return App.context().cacheDir.absolutePath
+            return App.get().cacheDir.absolutePath
         }
         return externalCacheDir.absolutePath
     }

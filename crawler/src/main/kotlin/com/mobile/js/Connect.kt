@@ -18,22 +18,11 @@ import okhttp3.Headers.Companion.toHeaders
 import okhttp3.MediaType.Companion.toMediaType
 import java.nio.charset.Charset
 import java.util.Random
-import java.util.concurrent.TimeUnit
 
 object Connect {
 
     fun to(url: String, req: Req): Call {
-        // req.redirect=0 时不跟随 302: 部分网盘源靠拿 302 Location 得到最终下载直链.
-        // req.timeout 生效: 默认 10s, 网盘大 JSON/慢接口可自定义.
-        var client = if (req.isRedirect()) Net.defaultClient() else Net.getNoRedirectClient()
-        val timeout = req.getTimeoutMs().toLong()
-        if (timeout != Net.DEFAULT_MILLISECONDS) {
-            client = client.newBuilder()
-                .connectTimeout(timeout, TimeUnit.MILLISECONDS)
-                .readTimeout(timeout, TimeUnit.MILLISECONDS)
-                .writeTimeout(timeout, TimeUnit.MILLISECONDS)
-                .build()
-        }
+        val client = Net.defaultClient()
         return client.newCall(getRequest(url, req, req.getHeader().toHeaders()))
     }
 

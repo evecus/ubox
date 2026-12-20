@@ -74,7 +74,7 @@ class JsLoader {
         var success = false
         lastError = ""
         try {
-            val cacheDir = File(App.context().cacheDir.absolutePath + "/catvod_jsapi")
+            val cacheDir = File(App.get().cacheDir.absolutePath + "/catvod_jsapi")
             if (!cacheDir.exists()) cacheDir.mkdirs()
             // Android 14+ DCL 只读强制: 先置只读再构造 loader.
             ensureReadOnly(jar)
@@ -113,7 +113,7 @@ class JsLoader {
             Loge.i("echo-loadJarInternal cached")
             return classes[key]
         }
-        val cache = File(App.context().filesDir.absolutePath + "/csp/" + key + ".jar")
+        val cache = File(App.get().filesDir.absolutePath + "/csp/" + key + ".jar")
         if (md5.isNotEmpty()) {
             if (cache.exists() && Md5.getFileMd5(cache).equals(md5, ignoreCase = true)) {
                 loadClassLoader(cache.absolutePath, key)
@@ -134,14 +134,11 @@ class JsLoader {
     }
 
     fun getSpider(key: String, api: String, ext: String?, jar: String): Spider {
-        // 对照 NovaTV JsLoader.getSpider: recentKey 只在真正创建蜘蛛时更新.
-        // 缓存命中/后台 warmUp 轮询时也更新会让 recentKey 恒等于"最后一个 js 源",
-        // do=js 代理缺 siteKey 时 (网盘源 getProxy 自产地址) 被路由到错误爬虫 → 500 → 播放转圈.
+        recentKey = key
         if (spiders.containsKey(key)) {
             Loge.i("echo-getSpider cached")
             return spiders[key]!!
         }
-        recentKey = key
         var cls: Class<*>? = null
         if (jar.isNotEmpty()) {
             val urls = jar.split(";md5;".toRegex()).toTypedArray()
@@ -154,7 +151,7 @@ class JsLoader {
             Loge.i("echo-getSpider load $key")
             val spider = JsSpider(key, api, cls)
             spider.siteKey = key
-            spider.init(App.context(), ext)
+            spider.init(App.get(), ext)
             spiders[key] = spider
             return spider
         } catch (th: Throwable) {

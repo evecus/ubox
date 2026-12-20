@@ -112,7 +112,6 @@ class ControlServer : NanoHTTPD {
             }
             // 网盘类 jar (夸克/UC/阿里等) 的代理会自己构造 NanoHTTPD.Response
             // (206 分段 / Content-Range 等), 放在 rs[0] 里; 对照 NovaTV RemoteServer.getProxy 原样返回.
-            // 删掉这个透传会让网盘 jar 源的 Range 拖动/分段全部失效, 必须保留.
             (rs[0] as? Response)?.let { return it }
             val mime = rs[1] as? String ?: "application/octet-stream"
             val code = (rs[0] as? Number)?.toInt() ?: 200
