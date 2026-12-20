@@ -11,6 +11,7 @@ import com.me.ubox.data.ThemePrefs
 import com.me.ubox.data.live.LiveStore
 import com.me.ubox.danmaku.DanmuSettings
 import com.whl.quickjs.android.QuickJSLoader
+import java.io.File
 
 /**
  * UBox 纯 Android (Jetpack Compose) 版 Application.
@@ -28,6 +29,9 @@ class UBoxApplication : Application() {
         super.onCreate()
         Ctx.app = this
         App.shared = this
+        // 配置专有工作目录: 启动/重启后先把默认目录挂上, 让 spider 插件的 init 从一开始
+        // 就重定向到这里. 真正的"切换/更新配置时整体清空"由 ConfigStore.applyInput 负责.
+        App.setWorkDir(File(filesDir, "spider_work"))
         QuickJSLoader.init(true)
         LocalServer.start()
         // 以下为轻量 SharedPreferences 读取, 同步完成即可.

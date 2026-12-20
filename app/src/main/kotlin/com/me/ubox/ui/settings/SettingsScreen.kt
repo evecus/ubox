@@ -538,9 +538,15 @@ fun SettingsScreen() {
                         busy = true
                         EngineClient.unload()
                         try {
+                            // 所有 spider 产物 (jar / csp / 插件 so / siteconfig / logs)
+                            // 都在配置专有工作目录里, 整体删除即可彻底清理.
+                            com.mobile.js.App.workDir()?.let { dir ->
+                                if (dir.exists()) dir.deleteRecursively()
+                                dir.mkdirs()
+                            }
+                            // 兼容清理旧版本残留在全局 filesDir 的 jar.
                             val jar = File(context.filesDir, "main.jar")
                             if (jar.exists()) jar.delete()
-                            // 本地缓存模式会复用已下载的主 jar, 清理时一并删除以便重新下载.
                             context.filesDir.listFiles { f ->
                                 f.name.startsWith("main_") && f.name.endsWith(".jar")
                             }?.forEach { it.delete() }

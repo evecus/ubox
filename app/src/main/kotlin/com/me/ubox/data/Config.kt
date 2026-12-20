@@ -38,9 +38,6 @@ class Config(var url: String) {
     /** 主 jar 加载失败的可读原因 (空 = 未尝试或成功). 供设置页展示. */
     var jarError: String = ""
 
-    /** 本次 apply 成功加载的主 jar (换配置后据此清理不再引用的旧 jar). */
-    private var activeJar: File? = null
-
     /** 集合配置 ({"urls":[...]}) 的线路列表; 当前生效的是 [url] 对应那条. */
     var lines: List<ConfigLine> = emptyList()
     var lineSource: String = ""
@@ -284,28 +281,6 @@ class Config(var url: String) {
         return jar.isEmpty() && !(api.endsWith(".js") || api.contains(".js?"))
     }
 
-    /**
-     * 删除不再被引用的旧主 jar, 只保留本次 apply 实际加载成功的那个.
-     *
-     * 换配置/切线路后, 旧配置下载过的 main_<hash>.jar 会残留在 filesDir 里持续堆积.
-     * 这里在 apply 成功后调用: 保留 [activeJar] (当前 spider 对应的 jar), 其余 main_*.jar
-     * 一律删除. 若本次配置没有主 jar (spider 为空 / 加载失败), activeJar 为 null, 则清空全部.
-     * 注意: 引擎侧 SpiderLoader 不再持有被删 jar 的 classloader (进程重启会彻底重建),
-     * 且清理只删 main_*.jar, 不碰 config_cache/ 与站点自带 jar.
-     */
-    fun cleanupOldJars() {
-        try {
-            val keep = activeJar?.name
-            Ctx.filesDir.listFiles { f ->
-                f.isFile &&
-                    f.name.startsWith("main_") &&
-                    f.name.endsWith(".jar") &&
-                    f.name != keep
-            }?.forEach { it.delete() }
-        } catch (_: Exception) {
-        }
-    }
-
     // ---------------------------------------------------------------- spider jar
 
     companion object {
@@ -426,7 +401,9 @@ class Config(var url: String) {
         val expectMd5 = spiderJarMd5(raw)
         val jarInImg = spiderJarInImg(raw)
         try {
-            val support = Ctx.filesDir
+            // 主 jar 落到配置专有工作目录 (App.context().filesDir 已被重定向),
+            // 换配置时随整个目录一起清空.
+            val support = com.mobile.js.App.context().filesDir
             val file = File(support, "main_${JsonUtil.shortHash(url)}.jar")
             var ok = false
             var dlErr: String? = null
@@ -498,8 +475,6 @@ class Config(var url: String) {
                 jarError = "引擎加载 jar 失败: $url ($loadErr)"
                 return false
             }
-            // 记录本次成功加载的 jar, 供换配置后清理旧 jar 时保留.
-            activeJar = file
             return true
         } catch (e: Exception) {
             // 典型: 存储目录不可用 / 插件未注册.
@@ -525,6 +500,29 @@ object ConfigStore {
     private const val PREF_URL = "configUrl"
     private const val PREF_LINES = "configLines"
 
+    /**
+     * 为一次全新的配置加载重置 spider 工作目录 (单目录策略):
+     * 先卸载引擎释放旧 jar/so 的 classLoader, 再整体删除并重 [App.setWorkDir].
+     * 这样主 jar、csp jar、dex 缓存、插件自建的 so/siteconfig/logs 全部落在新目录里,
+     * 换配置/更新缓存后不会有任何旧配置残留.
+     *
+     * 注意必须与"缓存命中启动"区分: 缓存命中时不调用本方法 (否则会抹掉要复用的本地 jar).
+     * 调用方 [applyInput] 在 !hitCache 分支调用.
+     */
+    private fun resetSpiderWorkDir() {
+        try {
+            EngineClient.unload()
+        } catch (_: Exception) {
+        }
+        val dir = com.mobile.js.App.workDir() ?: File(Ctx.filesDir, "spider_work")
+        try {
+            if (dir.exists()) dir.deleteRecursively()
+        } catch (_: Exception) {
+        }
+        if (!dir.exists()) dir.mkdirs()
+        com.mobile.js.App.setWorkDir(dir)
+    }
+
     /** 可用源 (引擎支持) 套用"站源过滤"后的列表: 首页站源选择 / 搜索 / 换源共用. */
     fun visibleSites(): List<Site> =
         SiteFilter.apply(loaded.value?.sites?.filter { it.isRealSource } ?: emptyList())
@@ -545,6 +543,8 @@ object ConfigStore {
     ): Pair<Boolean, String> {
         val text = input.trim()
         if (text.isEmpty()) {
+            // 清除配置: 一并清空 spider 工作目录, 不留任何旧配置产物.
+            resetSpiderWorkDir()
             saveUrl("")
             saveLines(emptyList(), "")
             _danmakuApi.value = ""
@@ -555,7 +555,12 @@ object ConfigStore {
         return try {
             // 启动自动加载走本地缓存 (开关开启且命中时不联网); 其余情况在线拉取.
             val hitCache = useCache && ConfigCache.enabled.value && config.loadFromCache()
-            if (!hitCache) config.fetch()
+            if (!hitCache) {
+                // 换配置 / 更新缓存 / 首次导入: 整体重置工作目录, 保证新配置产物干净落盘.
+                // 必须在 apply() 下载 jar / 插件 init 之前完成.
+                resetSpiderWorkDir()
+                config.fetch()
+            }
             if (config.sites.isEmpty()) return Pair(false, "配置中没有可用源")
             if (keepLines.isNotEmpty() && config.lines.isEmpty()) {
                 config.lines = keepLines
@@ -568,8 +573,6 @@ object ConfigStore {
                 }
                 return Pair(false, "引擎初始化失败")
             }
-            // 换配置成功后清理旧 jar: 只保留当前生效的 main_<hash>.jar, 防止反复换配置堆积.
-            config.cleanupOldJars()
             saveUrl(config.url)
             saveLines(config.lines, config.lineSource)
             if (!hitCache) config.saveToCache()
