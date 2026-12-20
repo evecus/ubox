@@ -134,11 +134,14 @@ class JsLoader {
     }
 
     fun getSpider(key: String, api: String, ext: String?, jar: String): Spider {
-        recentKey = key
+        // 对照 NovaTV JsLoader.getSpider: recentKey 只在真正创建蜘蛛时更新.
+        // 缓存命中/后台 warmUp 轮询时也更新会让 recentKey 恒等于"最后一个 js 源",
+        // do=js 代理缺 siteKey 时 (网盘源 getProxy 自产地址) 被路由到错误爬虫 → 500 → 播放转圈.
         if (spiders.containsKey(key)) {
             Loge.i("echo-getSpider cached")
             return spiders[key]!!
         }
+        recentKey = key
         var cls: Class<*>? = null
         if (jar.isNotEmpty()) {
             val urls = jar.split(";md5;".toRegex()).toTypedArray()

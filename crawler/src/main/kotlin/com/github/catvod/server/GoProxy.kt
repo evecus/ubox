@@ -28,6 +28,13 @@ object GoProxy {
             when (params["go"]) {
                 "live" -> itv(params)
                 "bom" -> removeBOMFromM3U8(params)
+                // NovaTV 的 SuperParse (WebView 嗅探解析) 未移植: 给出明确错误而不是静默 500,
+                // 方便定位"某 jar 源解析地址打不开"的原因.
+                "SuperParse" -> arrayOf<Any?>(
+                    500,
+                    "text/plain",
+                    ByteArrayInputStream("ubox 未移植 SuperParse 嗅探解析 (无 WebView 容器)".toByteArray(Charsets.UTF_8))
+                )
                 else -> null
             }
         } catch (th: Throwable) {

@@ -41,18 +41,18 @@ object PlayResolver {
             // 数组里每项先做 proxy:// / video:// 替换, 再取第一个含 http 的地址.
             val trimmed = url.trim()
             if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                url = firstUrlOfArray(trimmed, serverAddress)
+                url = firstUrlOfArray(trimmed, serverAddress, site.key)
             }
             // video:// 前缀 = 交给嗅探/直链, 去掉前缀后按直链播放.
             if (url.startsWith("video://")) url = url.substring("video://".length)
             if (url.startsWith("//")) url = "http:$url"
 
-            // js spider own proxy pass-through (proxy://do=js&...)
-            // 原版 DefaultConfig.checkReplaceProxy: proxy:// → http://127.0.0.1:9978/proxy?
-            // 引擎未就绪时 serverAddress 为空, 此时拼出来的是相对地址必然转圈, 直接判失败.
+            // 对照 NovaTV PlayFragment.attachProxySiteKey: 网盘/js 源自产的 proxy://do=js 地址不带
+            // siteKey (getProxy 只拼 proxy?do=js), 缺了会回退"最近访问的 js 源"路由到错误爬虫
+            // → 500 → 播放转圈. 这里强制补上当前源 key.
             if (url.startsWith("proxy://")) {
                 if (serverAddress.isEmpty()) return null
-                url = "$serverAddress/proxy?${url.substring("proxy://".length)}"
+                url = "$serverAddress/proxy?" + attachSiteKey(url.substring("proxy://".length), site.key)
             }
 
             // parse@jx chain
@@ -85,13 +85,13 @@ object PlayResolver {
     }
 
     /** 数组形式的 url: 逐项替换 proxy:// / video:// 后取第一个含 http 的地址. */
-    private fun firstUrlOfArray(text: String, serverAddress: String): String {
+    private fun firstUrlOfArray(text: String, serverAddress: String, siteKey: String): String {
         return try {
             val arr = org.json.JSONArray(text)
             for (i in 0 until arr.length()) {
                 var item = arr.optString(i, "")
                 if (item.startsWith("proxy://") && serverAddress.isNotEmpty()) {
-                    item = "$serverAddress/proxy?${item.substring("proxy://".length)}"
+                    item = "$serverAddress/proxy?" + attachSiteKey(item.substring("proxy://".length), siteKey)
                 } else if (item.startsWith("video://")) {
                     item = item.substring("video://".length)
                 }
@@ -101,6 +101,13 @@ object PlayResolver {
         } catch (_: Exception) {
             text
         }
+    }
+
+    /// 对照 NovaTV PlayFragment.attachProxySiteKey: 本机代理地址缺 siteKey 时补上当前源 key.
+    private fun attachSiteKey(query: String, siteKey: String): String {
+        if (siteKey.isEmpty() || query.contains("siteKey=")) return query
+        val sep = if (query.contains("?")) "&" else if (query.isEmpty()) "" else "&"
+        return query + sep + "siteKey=" + java.net.URLEncoder.encode(siteKey, "UTF-8")
     }
 
     /** 同时支持 "header" 与 "headers" 两种字段 (NovaTV getHeaders). */

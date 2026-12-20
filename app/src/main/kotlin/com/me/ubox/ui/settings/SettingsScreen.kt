@@ -134,6 +134,7 @@ fun SettingsScreen() {
     var showDecoderPicker by remember { mutableStateOf(false) }
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
+    val debugOpen by VodPrefs.debugOpen.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
     var showDanmuApi by remember { mutableStateOf(false) }
     var showEngineLog by remember { mutableStateOf(false) }
@@ -479,6 +480,12 @@ fun SettingsScreen() {
             subtitle = "点播播放失败时自动尝试下一条线路",
             checked = autoSwitchLine,
             onCheckedChange = { v -> VodPrefs.setAutoSwitchLine(v) },
+        )
+        SwitchRow(
+            title = "源调试模式",
+            subtitle = "js 源脚本不走缓存, 修改远程网盘/网页源脚本后立即生效",
+            checked = debugOpen,
+            onCheckedChange = { v -> VodPrefs.setDebugOpen(v) },
         )
     }
 

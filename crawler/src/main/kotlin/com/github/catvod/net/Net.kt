@@ -61,6 +61,10 @@ object Net {
         synchronized(this) {
             defaultClient?.let { return it }
             val c = OkHttpClient.Builder()
+                // 复用 OkHttp.dns() 同一 OkDns 实例: hosts 映射 + DoH (dnsOverHttps 在 lookup 时
+                // 动态读取) 才能同时作用于 jar 链路 (OkHttp.client) 与 js 链路 (Connect.to),
+                // 否则配置里的 hosts 映射对 JS 网盘源不生效.
+                .dns(OkHttp.dns())
                 .connectTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
                 .readTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
                 .writeTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
