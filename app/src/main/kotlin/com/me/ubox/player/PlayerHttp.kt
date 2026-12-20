@@ -5,6 +5,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.github.catvod.net.OkHttp
 import androidx.media3.datasource.HttpDataSource
@@ -25,10 +26,42 @@ object PlayerHeaders {
     var current: Map<String, String> = emptyMap()
 }
 
-/** 播放器 DataSource 工厂: OkHttp + 头注入 (http/https, 支持跨协议重定向). */
+/**
+ * 播放器 DataSource 工厂: 按 URI scheme 分发.
+ *  - file://  → [FileDataSource], 供下载后的本地视频/本地 m3u8 播放;
+ *  - http/https → [HeaderedDataSource] (OkHttp + 头注入, 支持跨协议重定向).
+ * 这样在线播放行为不变, 下载内容也能用同一个内核播放.
+ */
 @UnstableApi
 object PlayerDataSourceFactory : DataSource.Factory {
-    override fun createDataSource(): DataSource = HeaderedDataSource()
+    override fun createDataSource(): DataSource = RoutingDataSource()
+}
+
+@UnstableApi
+private class RoutingDataSource : DataSource {
+    private val file = FileDataSource()
+    private val http = HeaderedDataSource()
+    private var active: DataSource? = null
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        file.addTransferListener(transferListener)
+        http.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        active = if (dataSpec.uri.scheme?.equals("file", ignoreCase = true) == true) file else http
+        return active!!.open(dataSpec)
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        active?.read(buffer, offset, length) ?: -1
+
+    override fun getUri(): Uri? = active?.uri
+
+    override fun close() {
+        active?.close()
+        active = null
+    }
 }
 
 @UnstableApi
