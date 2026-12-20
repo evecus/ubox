@@ -11,7 +11,6 @@ import com.me.ubox.data.ThemePrefs
 import com.me.ubox.data.live.LiveStore
 import com.me.ubox.danmaku.DanmuSettings
 import com.whl.quickjs.android.QuickJSLoader
-import java.io.File
 
 /**
  * UBox 纯 Android (Jetpack Compose) 版 Application.
@@ -31,9 +30,6 @@ class UBoxApplication : Application() {
         if (!AppRestart.isMainProcess(this)) return
         Ctx.app = this
         App.shared = this
-        // 爬虫专有工作目录: jar 爬虫释放的 so / siteconfig / 日志 / csp jar 都落在这里 (见 SpiderContext);
-        // 换配置时由 ConfigCleaner 整体清理. 启动时不清空, 保留网盘 jar 保存的登录信息.
-        App.setWorkDir(File(filesDir, "spider_work"))
         QuickJSLoader.init(true)
         LocalServer.start()
         // 以下为轻量 SharedPreferences 读取, 同步完成即可.

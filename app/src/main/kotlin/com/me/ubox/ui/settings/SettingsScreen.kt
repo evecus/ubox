@@ -132,9 +132,6 @@ fun SettingsScreen() {
     var showThemePicker by remember { mutableStateOf(false) }
     val themeMode by ThemePrefs.mode.collectAsStateWithLifecycle()
     var showDecoderPicker by remember { mutableStateOf(false) }
-    // 网盘/网页解析: 默认解析接口选择 (解析接口随配置加载, 见 ParseConfig).
-    var parseRevision by remember { mutableStateOf(0) }
-    var showParsePicker by remember { mutableStateOf(false) }
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
@@ -261,7 +258,7 @@ fun SettingsScreen() {
 
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
         showThemePicker || showDecoderPicker || showDanmuSetting || showDanmuApi ||
-        showEngineLog || showVodDialog || showLiveDialog || showParsePicker || historyKind != null
+        showEngineLog || showVodDialog || showLiveDialog || historyKind != null
 
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
     // 这里必须是"一个" BackHandler 内部按优先级分支 —— 多个 BackHandler 的生效顺序
@@ -279,7 +276,6 @@ fun SettingsScreen() {
                 showEngineLog = false
                 showVodDialog = false
                 showLiveDialog = false
-                showParsePicker = false
                 historyKind = null
             }
             else -> AppShell.selectTab(AppShell.HOME_TAB)
@@ -484,24 +480,6 @@ fun SettingsScreen() {
             checked = autoSwitchLine,
             onCheckedChange = { v -> VodPrefs.setAutoSwitchLine(v) },
         )
-        // 网盘/网页解析: 解析接口来自当前配置的 parses 字段.
-        // 读 parseRevision 建立重组依赖 (配置导入/切换时 +1 触发刷新).
-        @Suppress("UNUSED_VARIABLE") val parseRev = parseRevision
-        val parseBeans = com.github.catvod.parser.ParseConfig.parseBeans
-        ListItem(
-            headlineContent = { Text("默认解析接口") },
-            supportingContent = {
-                Text(
-                    if (parseBeans.isEmpty()) "当前配置未提供解析接口"
-                    else "当前: " + (com.github.catvod.parser.ParseConfig.defaultParseName.ifEmpty { "未选择" }) +
-                        "  (共 ${parseBeans.size} 个, 用于网盘/网页嗅探)"
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.clickableSetting { showParsePicker = true },
-        )
     }
 
     // ---------------- 弹幕 ----------------
@@ -563,15 +541,9 @@ fun SettingsScreen() {
                         busy = true
                         EngineClient.unload()
                         try {
-                            // 所有 spider 产物 (jar / csp / 插件 so / siteconfig / logs)
-                            // 都在配置专有工作目录里, 整体删除即可彻底清理.
-                            com.mobile.js.App.workDir()?.let { dir ->
-                                if (dir.exists()) dir.deleteRecursively()
-                                dir.mkdirs()
-                            }
-                            // 兼容清理旧版本残留在全局 filesDir 的 jar.
                             val jar = File(context.filesDir, "main.jar")
                             if (jar.exists()) jar.delete()
+                            // 本地缓存模式会复用已下载的主 jar, 清理时一并删除以便重新下载.
                             context.filesDir.listFiles { f ->
                                 f.name.startsWith("main_") && f.name.endsWith(".jar")
                             }?.forEach { it.delete() }
@@ -801,34 +773,6 @@ fun SettingsScreen() {
                 com.me.ubox.player.DecoderPrefs.setMode(picked)
             },
             onDismiss = { showDecoderPicker = false },
-        )
-    }
-    if (showParsePicker) {
-        val beans = com.github.catvod.parser.ParseConfig.parseBeans
-        val names = beans.map { it.name }
-        SinglePickSheet(
-            title = "默认解析接口",
-            items = names,
-            labelOf = { it },
-            subtitleOf = { name ->
-                when (beans.firstOrNull { it.name == name }?.type) {
-                    com.github.catvod.parser.ParseBean.TYPE_WEB -> "网页嗅探"
-                    com.github.catvod.parser.ParseBean.TYPE_JSON -> "JSON 接口"
-                    com.github.catvod.parser.ParseBean.TYPE_JSON_EXT -> "JSON 扩展"
-                    com.github.catvod.parser.ParseBean.TYPE_MIX -> "聚合解析"
-                    com.github.catvod.parser.ParseBean.TYPE_SUPER -> "超级解析 (嗅探+JSON)"
-                    else -> "解析接口"
-                }
-            },
-            current = com.github.catvod.parser.ParseConfig.defaultParseName,
-            isSelected = { it == com.github.catvod.parser.ParseConfig.defaultParseName },
-            onPick = { picked ->
-                com.github.catvod.parser.ParseConfig.setDefault(picked)
-                parseRevision++
-                showParsePicker = false
-                say("默认解析已切换为: $picked")
-            },
-            onDismiss = { showParsePicker = false },
         )
     }
     if (showDanmuSetting) {

@@ -74,7 +74,7 @@ class JsLoader {
         var success = false
         lastError = ""
         try {
-            val cacheDir = File(App.context().cacheDir.absolutePath + "/catvod_jsapi")
+            val cacheDir = File(App.get().cacheDir.absolutePath + "/catvod_jsapi")
             if (!cacheDir.exists()) cacheDir.mkdirs()
             // Android 14+ DCL 只读强制: 先置只读再构造 loader.
             ensureReadOnly(jar)
@@ -113,7 +113,7 @@ class JsLoader {
             Loge.i("echo-loadJarInternal cached")
             return classes[key]
         }
-        val cache = File(App.context().filesDir.absolutePath + "/csp/" + key + ".jar")
+        val cache = File(App.get().filesDir.absolutePath + "/csp/" + key + ".jar")
         if (md5.isNotEmpty()) {
             if (cache.exists() && Md5.getFileMd5(cache).equals(md5, ignoreCase = true)) {
                 loadClassLoader(cache.absolutePath, key)
@@ -151,7 +151,7 @@ class JsLoader {
             Loge.i("echo-getSpider load $key")
             val spider = JsSpider(key, api, cls)
             spider.siteKey = key
-            spider.init(App.context(), ext)
+            spider.init(App.get(), ext)
             spiders[key] = spider
             return spider
         } catch (th: Throwable) {

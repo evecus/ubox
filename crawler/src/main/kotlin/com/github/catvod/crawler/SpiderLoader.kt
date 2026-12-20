@@ -214,18 +214,6 @@ object SpiderLoader {
         return result
     }
 
-    /** 对齐 NovaTV ApiConfig.jsonExt / jsonExtMix: 主 jar 里的解析扩展 (Json<key> / Mix<key>). */
-    fun jsonExt(key: String?, jxs: java.util.LinkedHashMap<String, String>?, url: String): JSONObject? =
-        jarLoader.jsonExt(key, jxs, url)
-
-    fun jsonExtMix(
-        flag: String?,
-        key: String?,
-        name: String?,
-        jxs: java.util.LinkedHashMap<String, java.util.HashMap<String, String>>?,
-        url: String,
-    ): JSONObject? = jarLoader.jsonExtMix(flag, key, name, jxs, url)
-
     fun cancelAll() {
         jsLoader.stopAll()
     }

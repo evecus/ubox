@@ -2,7 +2,6 @@ package com.github.catvod.server
 
 import com.github.catvod.crawler.SpiderDebug
 import com.github.catvod.net.OkHttp
-import com.github.catvod.parser.SuperParse
 import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import java.io.IOException
@@ -29,8 +28,6 @@ object GoProxy {
             when (params["go"]) {
                 "live" -> itv(params)
                 "bom" -> removeBOMFromM3U8(params)
-                // 网盘/网页解析: 返回内嵌 iframe 的嗅探 HTML, 由 WebSniffer 加载执行 (对齐 NovaTV Proxy).
-                "SuperParse" -> SuperParse.loadHtml(params["flag"], params["url"])
                 else -> null
             }
         } catch (th: Throwable) {
