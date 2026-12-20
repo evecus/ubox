@@ -154,6 +154,8 @@ sealed class Route {
         val siteKey: String,
         val vodId: String,
         val vodName: String,
+        /** 本地下载文件路径 (非空 = 本地播放, 跳过爬虫). */
+        val localPath: String = "",
     ) : Route()
 
     data class Browse(
@@ -192,6 +194,9 @@ sealed class Route {
 
     /** 直播页: 独立页面, 不带导航栏 (同搜索页). */
     data object Live : Route()
+
+    /** 下载页: 独立页面, 不带导航栏 (同收藏页). */
+    data object Download : Route()
 
 }
 
@@ -284,6 +289,7 @@ fun UBoxApp() {
             onOpenFavorites = { backStack.add(Route.Favorites) },
             onOpenHistory = { backStack.add(Route.History) },
             onOpenLive = { backStack.add(Route.Live) },
+            onOpenDownloads = { backStack.add(Route.Download) },
             onOpenSettings = { AppShell.selectTab(AppShell.SETTINGS_TAB) },
         )
 
@@ -364,11 +370,26 @@ fun UBoxApp() {
                 siteKey = route.siteKey,
                 vodId = route.vodId,
                 vodName = route.vodName,
+                localPath = route.localPath,
                 onBack = { backStack.removeAt(backStack.size - 1) },
                 onSwitchSite = { siteKey, vodId, name ->
                     // 换源: pushReplacement (新站点重新拉详情)
                     backStack.removeAt(backStack.size - 1)
                     backStack.add(Route.Vod(siteKey, vodId, name))
+                },
+            )
+        }
+
+        Route.Download -> RouteOwned {
+            com.me.ubox.ui.download.DownloadScreen(
+                onBack = { backStack.removeAt(backStack.size - 1) },
+                onPlayLocal = { task, ep ->
+                    backStack.add(Route.Vod(
+                        siteKey = task.siteKey,
+                        vodId = task.vodId,
+                        vodName = ep.name.ifEmpty { task.name },
+                        localPath = ep.localPath,
+                    ))
                 },
             )
         }
@@ -404,6 +425,7 @@ fun MainShell(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenLive: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val tab by AppShell.tabIndex.collectAsStateWithLifecycle()
@@ -421,6 +443,7 @@ fun MainShell(
                 onOpenFavorites = onOpenFavorites,
                 onOpenHistory = onOpenHistory,
                 onOpenLive = onOpenLive,
+                onOpenDownloads = onOpenDownloads,
                 onOpenSettings = onOpenSettings,
             )
         },

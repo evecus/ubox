@@ -48,7 +48,12 @@ class VodViewModel(
     private val siteKey: String,
     private val vodId: String,
     private val vodName: String,
+    /** 本地下载文件路径 (非空 = 本地播放模式, 跳过爬虫解析直接用本地文件播放). */
+    private val localPath: String = "",
 ) : ViewModel() {
+
+    /** 本地播放模式: 播放已下载到本地的视频. */
+    val isLocalMode: Boolean get() = localPath.isNotEmpty()
 
     private val site: Site? =
         com.me.ubox.data.ConfigStore.loaded.value?.sites?.firstOrNull { it.key == siteKey }
@@ -254,6 +259,19 @@ class VodViewModel(
         viewModelScope.launch {
             _detailLoading.value = true
             _detailError.value = ""
+            // 本地播放模式: 无需联网拉详情, 构造一个单集分组直接开播.
+            if (isLocalMode) {
+                val epName = vodName.ifEmpty { "本地视频" }
+                _vod.value = JSONObject().put("vod_name", vodName).put("vod_remarks", "本地下载")
+                _groups.value = listOf(PlayUrl("本地", listOf(epName), listOf(localPath), "本地"))
+                _siteName.value = "本地下载"
+                _detailLoading.value = false
+                _flagIndex.value = 0
+                _previewFlagIndex.value = 0
+                _epIndex.value = 0
+                openCurrent(resumePos = 0)
+                return@launch
+            }
             try {
                 val json = SpiderData.detail(siteKey, vodId)
                 val list = asList(json.opt("list"))
@@ -340,6 +358,11 @@ class VodViewModel(
     }
 
     private suspend fun openCurrent(resumePos: Int, startPlay: Boolean = true) {
+        // 本地播放模式: 直接用下载到本地的 m3u8 / 视频文件, 不经过爬虫解析.
+        if (isLocalMode) {
+            openLocalFile(startPlay)
+            return
+        }
         val site = site
         val g = _groups.value.getOrNull(_flagIndex.value)
         val i = _epIndex.value
@@ -394,6 +417,37 @@ class VodViewModel(
             _loading.value = false
             if (tryAutoSwitchFlag()) return
             _error.value = "播放失败: ${com.me.ubox.ui.ErrorText.of(e, "请重试或换源")}"
+        }
+    }
+
+    /** 本地播放: 用下载到本地的 m3u8 / 视频文件直接喂内核. */
+    private fun openLocalFile(startPlay: Boolean) {
+        _loading.value = true
+        _error.value = ""
+        danmakuJob?.cancel()
+        DanmakuManager.reset()
+        val file = java.io.File(localPath)
+        if (!file.exists()) {
+            _loading.value = false
+            _error.value = "本地文件不存在或已被删除"
+            return
+        }
+        val uri = android.net.Uri.fromFile(file).toString()
+        try {
+            val request = PlayRequest(
+                url = uri,
+                headers = emptyMap(),
+                mimeType = inferMimeType(localPath),
+                startMs = 0L,
+                live = false,
+            )
+            currentRequest = request
+            engine.open(request)
+            if (startPlay) engine.play()
+            _loading.value = false
+        } catch (e: Exception) {
+            _loading.value = false
+            _error.value = "本地播放失败: ${com.me.ubox.ui.ErrorText.of(e, "文件可能已损坏")}"
         }
     }
 

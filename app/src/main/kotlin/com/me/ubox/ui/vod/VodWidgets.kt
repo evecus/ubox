@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
@@ -175,6 +176,7 @@ internal fun VodInfoCard(
     compact: Boolean,
     onToggleFav: () -> Unit,
     onSwitchMenu: () -> Unit,
+    onDownloadClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (compact) {
@@ -208,6 +210,7 @@ internal fun VodInfoCard(
             switching = switching,
             onToggleFav = onToggleFav,
             onSwitchMenu = onSwitchMenu,
+            onDownloadClick = onDownloadClick,
         )
         val actor = JsonUtil.optStringOrNull(vod, "vod_actor").orEmpty()
         if (actor.isNotEmpty()) {
@@ -233,13 +236,14 @@ internal fun VodInfoCard(
     }
 }
 
-/** 收藏 / 换源 两个操作按钮. */
+/** 收藏 / 换源 / 下载 三个操作按钮. */
 @Composable
 internal fun ActionRow(
     fav: Boolean,
     switching: Boolean,
     onToggleFav: () -> Unit,
     onSwitchMenu: () -> Unit,
+    onDownloadClick: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OpButton(
@@ -255,6 +259,13 @@ internal fun ActionRow(
             icon = Icons.Filled.SwapHoriz,
             selected = false,
             onClick = { if (!switching) onSwitchMenu() },
+        )
+        OpButton(
+            modifier = Modifier.weight(1f),
+            label = "下载",
+            icon = Icons.Filled.Download,
+            selected = false,
+            onClick = onDownloadClick,
         )
     }
 }

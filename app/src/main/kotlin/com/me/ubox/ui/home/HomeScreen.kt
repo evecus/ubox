@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
@@ -89,6 +90,7 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenLive: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     vm: HomeViewModel = viewModel(),
 ) {
@@ -163,6 +165,7 @@ fun HomeScreen(
             onFavoritesClick = onOpenFavorites,
             onHistoryClick = onOpenHistory,
             onLiveClick = onOpenLive,
+            onDownloadsClick = onOpenDownloads,
             onOpenSettings = onOpenSettings,
         )
         if (!hasConfig) {
@@ -280,6 +283,7 @@ private fun HomeTopBar(
     onFavoritesClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onLiveClick: () -> Unit,
+    onDownloadsClick: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -304,6 +308,8 @@ private fun HomeTopBar(
             TvButton(label = "历史", icon = Icons.Filled.History, height = 52.dp, onTap = onHistoryClick)
             Spacer(Modifier.width(6.dp))
             TvButton(label = "直播", icon = Icons.Filled.LiveTv, height = 52.dp, onTap = onLiveClick)
+            Spacer(Modifier.width(6.dp))
+            TvButton(label = "下载", icon = Icons.Filled.Download, height = 52.dp, onTap = onDownloadsClick)
             // 真 TV 无左侧栏: 设置入口放首页右上角, 与 搜索/收藏/历史/直播 同排
             // (平板仍走左侧栏, 手机走底部导航, 均不显示此按钮).
             if (remote) {
@@ -319,6 +325,7 @@ private fun HomeTopBar(
             Icon(imageVector = Icons.Outlined.StarBorder, contentDescription = "收藏", modifier = Modifier.clickable(onClick = onFavoritesClick).padding(8.dp))
             Icon(imageVector = Icons.Filled.History, contentDescription = "历史", modifier = Modifier.clickable(onClick = onHistoryClick).padding(8.dp))
             Icon(imageVector = Icons.Filled.LiveTv, contentDescription = "直播", modifier = Modifier.clickable(onClick = onLiveClick).padding(8.dp))
+            Icon(imageVector = Icons.Filled.Download, contentDescription = "下载", modifier = Modifier.clickable(onClick = onDownloadsClick).padding(8.dp))
         }
     }
 }

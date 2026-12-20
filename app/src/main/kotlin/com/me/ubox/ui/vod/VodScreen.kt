@@ -41,6 +41,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
@@ -135,9 +136,10 @@ fun VodScreen(
     vodName: String,
     onBack: () -> Unit,
     onSwitchSite: (String, String, String) -> Unit,
+    localPath: String = "",
     vm: VodViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { VodViewModel(siteKey, vodId, vodName) }
+            initializer { VodViewModel(siteKey, vodId, vodName, localPath) }
         }
     ),
 ) {
@@ -183,6 +185,7 @@ fun VodScreen(
     var showDanmuSearch by remember { mutableStateOf(false) }
     var showEpisodes by remember { mutableStateOf(false) }
     var showSwitchMenu by remember { mutableStateOf(false) }
+    var showDownload by remember { mutableStateOf(false) }
     val anyDialog = showSpeed || showScale || showSkip || showDanmuSetting ||
         showDanmuSearch || showEpisodes || showSwitchMenu
 
@@ -292,6 +295,7 @@ fun VodScreen(
                 onFullscreen = { ui.fullscreen = true },
                 onToggleFav = vm::toggleFav,
                 onSwitchMenu = { showSwitchMenu = true },
+                onDownloadMenu = { showDownload = true },
             )
         }
     } else {
@@ -306,6 +310,7 @@ fun VodScreen(
             onDanmuSetting = { showDanmuSetting = true },
             onDanmuSearch = { showDanmuSearch = true },
             onSwitchMenu = { showSwitchMenu = true },
+            onDownloadMenu = { showDownload = true },
         )
     }
 
@@ -409,6 +414,39 @@ fun VodScreen(
             onDismiss = { showSwitchMenu = false },
         )
     }
+    if (showDownload) {
+        DownloadPickSheet(
+            groups = groups,
+            onDismiss = { showDownload = false },
+            onDownload = { flagIdx, epIndices ->
+                showDownload = false
+                val g = groups.getOrNull(flagIdx) ?: return@DownloadPickSheet
+                val cover = com.me.ubox.data.JsonUtil.optStringOrNull(vod, "vod_pic") ?: ""
+                val eps = epIndices.mapNotNull { i ->
+                    val name = g.eps.getOrNull(i) ?: return@mapNotNull null
+                    val url = g.urls.getOrNull(i) ?: return@mapNotNull null
+                    com.me.ubox.data.DownloadEpisode(index = i, name = name, url = url)
+                }
+                if (eps.isEmpty()) {
+                    AppSnackbar.show("没有可下载的剧集")
+                    return@DownloadPickSheet
+                }
+                val task = com.me.ubox.data.DownloadTask(
+                    id = com.me.ubox.data.DownloadTask.makeId(siteKey, vodId),
+                    siteKey = siteKey,
+                    siteName = vm.siteName,
+                    vodId = vodId,
+                    name = vm.title,
+                    cover = cover,
+                    flag = g.flag,
+                    episodes = eps.toMutableList(),
+                )
+                com.me.ubox.data.DownloadStore.upsert(task)
+                com.me.ubox.service.DownloadService.start(context)
+                AppSnackbar.show("已添加 ${eps.size} 集到下载任务")
+            },
+        )
+    }
 }
 
 private tailrec fun Context.findVodActivity(): Activity? = when (this) {
@@ -446,6 +484,7 @@ private fun SmallLayout(
     onFullscreen: () -> Unit,
     onToggleFav: () -> Unit,
     onSwitchMenu: () -> Unit,
+    onDownloadMenu: () -> Unit,
 ) {
     val context = LocalContext.current
     val g = groups.getOrNull(flagIndex)
@@ -580,6 +619,7 @@ private fun SmallLayout(
                     NovaColorButton("快速搜索", Color(0xFF1890FF), Icons.Filled.SwapHoriz, onSwitchMenu)
                     NovaColorButton("简介", Color(0xFF90CA09), null) { showDesc = true }
                     NovaColorButton(if (fav) "取消收藏" else "加入收藏", Color(0xFFFF0057), Icons.Filled.Favorite, onToggleFav)
+                    NovaColorButton("下载", Color(0xFF673AB7), Icons.Filled.Download, onDownloadMenu)
                 }
             }
         }
