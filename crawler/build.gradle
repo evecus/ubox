@@ -30,4 +30,6 @@ dependencies {
     implementation "org.nanohttpd:nanohttpd:2.3.1"
     // 原版 OkHttp.toBody/newCall 的 params 参数为 ArrayMap，jar 按该擦除签名调用
     implementation "androidx.collection:collection:1.2.0"
+    // parser/JsonParallel 并发取直链使用协程
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
 }
