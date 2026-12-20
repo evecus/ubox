@@ -7,6 +7,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
+import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -57,8 +58,34 @@ object DownloadEngine {
     }
 
     private fun isM3u8Url(url: String): Boolean {
-        val u = url.substringBefore('?').lowercase()
-        return u.endsWith(".m3u8") || u.contains(".m3u8")
+        // 本地代理地址: http://127.0.0.1:9978/proxy?do=m3u8&url=<真实地址>
+        // path 是 /proxy 没有扩展名, 真实 m3u8 藏在 url= 参数里, 与播放器 inferMimeType 同逻辑.
+        val lower = url.lowercase()
+        if (lower.contains("do=m3u8") || lower.contains("do=live")) return true
+        val decoded = try {
+            URLDecoder.decode(url, "UTF-8").lowercase()
+        } catch (_: Exception) {
+            lower
+        }
+        return decoded.endsWith(".m3u8") || decoded.contains(".m3u8")
+    }
+
+    /** 从本地代理地址里取出 url= 参数编码的真实地址, 用于修正分片相对路径的 base. */
+    private fun realMediaUrl(url: String): String {
+        if (!url.contains("/proxy")) return url
+        val q = url.substringAfter('?', "")
+        for (pair in q.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq > 0 && pair.substring(0, eq) == "url") {
+                val real = try {
+                    URLDecoder.decode(pair.substring(eq + 1), "UTF-8")
+                } catch (_: Exception) {
+                    pair.substring(eq + 1)
+                }
+                if (real.startsWith("http")) return real
+            }
+        }
+        return url
     }
 
     // ------------------------------------------------------------------ HLS
@@ -82,7 +109,9 @@ object DownloadEngine {
             text = fetchText(playlistUrl, headers) ?: throw IllegalStateException("下载失败: 无法获取分片列表")
         }
 
-        val base = playlistUrl.substringBeforeLast('/') + "/"
+        // 分片相对路径要基于真实媒体地址, 不能用 /proxy 代理地址做 base.
+        val mediaUrl = realMediaUrl(playlistUrl)
+        val base = mediaUrl.substringBeforeLast('/') + "/"
         val lines = text.lines().toMutableList()
         val segNames = mutableListOf<String>()
         var totalBytes = 0L
@@ -143,7 +172,7 @@ object DownloadEngine {
 
     /** 从 master 文本里取第一个 variant 的绝对 URL. */
     private fun variantUrl(text: String, masterUrl: String): String? {
-        val base = masterUrl.substringBeforeLast('/') + "/"
+        val base = realMediaUrl(masterUrl).substringBeforeLast('/') + "/"
         val ls = text.lines()
         for (i in ls.indices) {
             if (ls[i].trim().startsWith("#EXT-X-STREAM-INF")) {
