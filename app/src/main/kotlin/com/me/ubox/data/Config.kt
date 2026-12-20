@@ -1,7 +1,6 @@
 package com.me.ubox.data
 
 import android.app.Application
-import com.github.catvod.parser.ParseConfig
 import com.me.ubox.engine.EngineClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,8 +72,6 @@ class Config(var url: String) {
         lineSource = meta.optString("lineSource")
         parseSites(sitesRaw)
         if (sites.isEmpty()) return false
-        // 缓存命中同样恢复解析接口 (网盘/网页解析链).
-        ParseConfig.apply(map)
         meta.optString("url").takeIf { it.isNotEmpty() }?.let { url = it }
         rawText = entry.text
         fromCache = true
@@ -144,8 +141,6 @@ class Config(var url: String) {
                 spiderRaw = JsonUtil.optStringOrNull(map, "spider") ?: ""
                 danmakuApi = (JsonUtil.optStringOrNull(map, "danmaku") ?: "").trim()
                 parseSites(sitesRaw)
-                // 网盘/网页解析链: 解析接口/flags/rules (对齐 NovaTV ApiConfig).
-                ParseConfig.apply(map)
                 rawText = text
                 fromCache = false
                 url = current
@@ -406,9 +401,7 @@ class Config(var url: String) {
         val expectMd5 = spiderJarMd5(raw)
         val jarInImg = spiderJarInImg(raw)
         try {
-            // 主 jar 落到配置专有工作目录 (App.context().filesDir 已被重定向),
-            // 换配置时随整个目录一起清空.
-            val support = com.mobile.js.App.context().filesDir
+            val support = Ctx.filesDir
             val file = File(support, "main_${JsonUtil.shortHash(url)}.jar")
             var ok = false
             var dlErr: String? = null
@@ -505,29 +498,6 @@ object ConfigStore {
     private const val PREF_URL = "configUrl"
     private const val PREF_LINES = "configLines"
 
-    /**
-     * 为一次全新的配置加载重置 spider 工作目录 (单目录策略):
-     * 先卸载引擎释放旧 jar/so 的 classLoader, 再整体删除并重 [App.setWorkDir].
-     * 这样主 jar、csp jar、dex 缓存、插件自建的 so/siteconfig/logs 全部落在新目录里,
-     * 换配置/更新缓存后不会有任何旧配置残留.
-     *
-     * 注意必须与"缓存命中启动"区分: 缓存命中时不调用本方法 (否则会抹掉要复用的本地 jar).
-     * 调用方 [applyInput] 在 !hitCache 分支调用.
-     */
-    private fun resetSpiderWorkDir() {
-        try {
-            EngineClient.unload()
-        } catch (_: Exception) {
-        }
-        val dir = com.mobile.js.App.workDir() ?: File(Ctx.filesDir, "spider_work")
-        try {
-            if (dir.exists()) dir.deleteRecursively()
-        } catch (_: Exception) {
-        }
-        if (!dir.exists()) dir.mkdirs()
-        com.mobile.js.App.setWorkDir(dir)
-    }
-
     /** 可用源 (引擎支持) 套用"站源过滤"后的列表: 首页站源选择 / 搜索 / 换源共用. */
     fun visibleSites(): List<Site> =
         SiteFilter.apply(loaded.value?.sites?.filter { it.isRealSource } ?: emptyList())
@@ -548,9 +518,6 @@ object ConfigStore {
     ): Pair<Boolean, String> {
         val text = input.trim()
         if (text.isEmpty()) {
-            // 清除配置: 一并清空 spider 工作目录, 不留任何旧配置产物.
-            resetSpiderWorkDir()
-            ParseConfig.clear()
             saveUrl("")
             saveLines(emptyList(), "")
             _danmakuApi.value = ""
@@ -561,12 +528,7 @@ object ConfigStore {
         return try {
             // 启动自动加载走本地缓存 (开关开启且命中时不联网); 其余情况在线拉取.
             val hitCache = useCache && ConfigCache.enabled.value && config.loadFromCache()
-            if (!hitCache) {
-                // 换配置 / 更新缓存 / 首次导入: 整体重置工作目录, 保证新配置产物干净落盘.
-                // 必须在 apply() 下载 jar / 插件 init 之前完成.
-                resetSpiderWorkDir()
-                config.fetch()
-            }
+            if (!hitCache) config.fetch()
             if (config.sites.isEmpty()) return Pair(false, "配置中没有可用源")
             if (keepLines.isNotEmpty() && config.lines.isEmpty()) {
                 config.lines = keepLines

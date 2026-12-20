@@ -96,7 +96,7 @@ class JarLoader {
         var success = false
         lastError = ""
         try {
-            val cacheDir = File(App.context().cacheDir.absolutePath + "/catvod_csp")
+            val cacheDir = File(App.get().cacheDir.absolutePath + "/catvod_csp")
             if (!cacheDir.exists()) cacheDir.mkdirs()
             // Android 14+ DCL 只读强制: 先置只读再构造 loader.
             ensureReadOnly(jar)
@@ -114,7 +114,7 @@ class JarLoader {
                                 if (isProtectedInitJar(jar)) {
                                     initProtectedJar(classInit)
                                 } else {
-                                    initMethod.invoke(null, App.context())
+                                    initMethod.invoke(null, App.get())
                                     invokeSaveConfig(classInit)
                                 }
                             } catch (e: Exception) {
@@ -202,7 +202,7 @@ class JarLoader {
             val init = get.invoke(null)
             val context = classInit.getDeclaredField("c")
             context.isAccessible = true
-            context.set(init, App.context())
+            context.set(init, App.get())
         } catch (ignored: Throwable) {
         }
         invokeSaveConfig(classInit)
@@ -287,7 +287,7 @@ class JarLoader {
 
     private fun ensureDefaultConfig() {
         try {
-            val config = File(App.context().filesDir, "config.json")
+            val config = File(App.get().filesDir, "config.json")
             var rewrite = !config.exists() || config.length() == 0L
             if (!rewrite) {
                 try {
@@ -310,7 +310,7 @@ class JarLoader {
             ensureDefaultConfig()
             return classLoaders[key]
         }
-        val cache = File(App.context().filesDir.absolutePath + "/csp/" + key + ".jar")
+        val cache = File(App.get().filesDir.absolutePath + "/csp/" + key + ".jar")
         if (md5.isNotEmpty()) {
             if (cache.exists() && Md5.getFileMd5(cache).equals(md5, ignoreCase = true)) {
                 if (loadClassLoader(cache.absolutePath, key)) {
@@ -384,7 +384,7 @@ class JarLoader {
                 if (spider == null) return SpiderNull()
                 spider.siteKey = k
                 spider.initApi(SpiderApi())
-                spider.init(App.context(), e)
+                spider.init(App.get(), e)
                 spiders[k] = spider
                 return spider
             } catch (th: Throwable) {

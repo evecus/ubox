@@ -187,9 +187,9 @@ object JSRuntime {
     }
 
     fun getExternalCachePath(): String {
-        val externalCacheDir = App.context().externalCacheDir
+        val externalCacheDir = App.get().externalCacheDir
         if (externalCacheDir == null) {
-            return App.context().cacheDir.absolutePath
+            return App.get().cacheDir.absolutePath
         }
         return externalCacheDir.absolutePath
     }
