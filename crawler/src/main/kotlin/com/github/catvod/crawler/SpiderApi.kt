@@ -3,6 +3,7 @@ package com.github.catvod.crawler
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.util.Base64
 import android.view.Surface
 import android.view.WindowManager
 import com.google.gson.JsonArray
@@ -83,15 +84,13 @@ class SpiderApi {
     }
 
     fun webParse(url: String?, flag: String?): String {
-        // ubox 无 WebView 嗅探容器, NovaTV 的 go=SuperParse 链路 (util/parser/SuperParse +
-        // ParseBean 分派 + VideoParseRuler) 未移植; 生成该地址只会让 jar 源拿到必然 500 的
-        // 代理地址. 返回空串并留痕, jar 源按无解析结果处理.
         try {
             if (url.isNullOrEmpty()) return ""
-            SpiderDebug.log("webParse unsupported: ubox 未移植 SuperParse 嗅探解析, url=$url")
-        } catch (ignored: Throwable) {
+            val encoded = Base64.encodeToString(url.toByteArray(Charsets.UTF_8), Base64.DEFAULT or Base64.URL_SAFE or Base64.NO_WRAP)
+            return "proxy://go=SuperParse&flag=" + (flag ?: "") + "&url=" + encoded
+        } catch (th: Throwable) {
+            return ""
         }
-        return ""
     }
 
     private fun request(obj: JsonObject): String {

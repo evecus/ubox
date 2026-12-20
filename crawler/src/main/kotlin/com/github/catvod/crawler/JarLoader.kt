@@ -96,11 +96,11 @@ class JarLoader {
         var success = false
         lastError = ""
         try {
-            val cacheDir = File(App.get().cacheDir.absolutePath + "/catvod_csp")
+            val cacheDir = File(App.context().cacheDir.absolutePath + "/catvod_csp")
             if (!cacheDir.exists()) cacheDir.mkdirs()
             // Android 14+ DCL 只读强制: 先置只读再构造 loader.
             ensureReadOnly(jar)
-            val classLoader = DexClassLoader(jar, cacheDir.absolutePath, cacheDir.absolutePath, App.get().classLoader)
+            val classLoader = DexClassLoader(jar, cacheDir.absolutePath, null, App.get().classLoader)
             injectProxyPort(classLoader)
             injectProtectedClassLoader(classLoader)
             var count = 0
@@ -114,7 +114,7 @@ class JarLoader {
                                 if (isProtectedInitJar(jar)) {
                                     initProtectedJar(classInit)
                                 } else {
-                                    initMethod.invoke(null, App.get())
+                                    initMethod.invoke(null, App.context())
                                     invokeSaveConfig(classInit)
                                 }
                             } catch (e: Exception) {
@@ -202,7 +202,7 @@ class JarLoader {
             val init = get.invoke(null)
             val context = classInit.getDeclaredField("c")
             context.isAccessible = true
-            context.set(init, App.get())
+            context.set(init, App.context())
         } catch (ignored: Throwable) {
         }
         invokeSaveConfig(classInit)
@@ -287,7 +287,7 @@ class JarLoader {
 
     private fun ensureDefaultConfig() {
         try {
-            val config = File(App.get().filesDir, "config.json")
+            val config = File(App.context().filesDir, "config.json")
             var rewrite = !config.exists() || config.length() == 0L
             if (!rewrite) {
                 try {
@@ -310,7 +310,7 @@ class JarLoader {
             ensureDefaultConfig()
             return classLoaders[key]
         }
-        val cache = File(App.get().filesDir.absolutePath + "/csp/" + key + ".jar")
+        val cache = File(App.context().filesDir.absolutePath + "/csp/" + key + ".jar")
         if (md5.isNotEmpty()) {
             if (cache.exists() && Md5.getFileMd5(cache).equals(md5, ignoreCase = true)) {
                 if (loadClassLoader(cache.absolutePath, key)) {
@@ -384,7 +384,7 @@ class JarLoader {
                 if (spider == null) return SpiderNull()
                 spider.siteKey = k
                 spider.initApi(SpiderApi())
-                spider.init(App.get(), e)
+                spider.init(App.context(), e)
                 spiders[k] = spider
                 return spider
             } catch (th: Throwable) {
@@ -440,16 +440,7 @@ class JarLoader {
         val jarKey = getProxyJarKey(params)
         val classLoader = classLoaders[jarKey]
         injectProxyPort(classLoader)
-        val first = invokeProxy(resolveProxyMethod(jarKey, classLoader), params)
-        if (first != null) return first
-        // 对照 NovaTV JarLoader.proxyInvoke: 本源 jar 没处理, 依次尝试其余已加载的 jar
-        // (网盘源常把代理放在主 jar, 而站点自带另一个 jar 时 recent/siteKey 会指错).
-        for ((key, loader) in classLoaders) {
-            if (key == jarKey) continue
-            val rs = invokeProxy(resolveProxyMethod(key, loader), params)
-            if (rs != null) return rs
-        }
-        return null
+        return invokeProxy(resolveProxyMethod(jarKey, classLoader), params)
     }
 
     /// 取 jar 的静态代理方法; 缓存里没有时从 classLoader 懒解析并补回缓存 (自愈).

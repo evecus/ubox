@@ -93,6 +93,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.system.exitProcess
 
 /**
  * 设置页 (对照 Flutter 版 settings_page.dart):
@@ -132,6 +133,9 @@ fun SettingsScreen() {
     var showThemePicker by remember { mutableStateOf(false) }
     val themeMode by ThemePrefs.mode.collectAsStateWithLifecycle()
     var showDecoderPicker by remember { mutableStateOf(false) }
+    // 网盘/网页解析: 默认解析接口选择 (解析接口随配置加载, 见 ParseConfig).
+    var parseRevision by remember { mutableStateOf(0) }
+    var showParsePicker by remember { mutableStateOf(false) }
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
     val debugOpen by VodPrefs.debugOpen.collectAsStateWithLifecycle()
@@ -150,10 +154,6 @@ fun SettingsScreen() {
             ConfigStore.saveUrl("")
             ConfigStore.saveLines(emptyList(), "")
             ConfigStore.markLoaded(null)
-            withContext(Dispatchers.IO) {
-                EngineClient.unload()
-                com.me.ubox.data.ConfigCleaner.cleanOldConfigFiles(null)
-            }
             busy = false
             say("配置已清除")
             return false
@@ -172,7 +172,7 @@ fun SettingsScreen() {
         // 重复应用不重启): 只刷 StateFlow 的话, 返回栈里的详情/播放页与各 VM
         // 缓存仍持旧站源数据 (原版 ModelSettingFragment 对此整体重启应用).
         if (ok && oldUrl != ConfigStore.loadUrl()) {
-            restartAppAfterConfigChanged(context, cleanOld = true)
+            restartAppAfterConfigChanged(context, scope)
         }
         return ok
     }
@@ -220,7 +220,7 @@ fun SettingsScreen() {
             return
         }
         say(parts.joinToString("\n"))
-        if (configChanged) restartAppAfterConfigChanged(context, cleanOld = false)
+        if (configChanged) restartAppAfterConfigChanged(context, scope)
     }
 
     fun saveLiveUrl() {
@@ -259,7 +259,7 @@ fun SettingsScreen() {
 
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
         showThemePicker || showDecoderPicker || showDanmuSetting || showDanmuApi ||
-        showEngineLog || showVodDialog || showLiveDialog || historyKind != null
+        showEngineLog || showVodDialog || showLiveDialog || showParsePicker || historyKind != null
 
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
     // 这里必须是"一个" BackHandler 内部按优先级分支 —— 多个 BackHandler 的生效顺序
@@ -277,6 +277,7 @@ fun SettingsScreen() {
                 showEngineLog = false
                 showVodDialog = false
                 showLiveDialog = false
+                showParsePicker = false
                 historyKind = null
             }
             else -> AppShell.selectTab(AppShell.HOME_TAB)
@@ -487,6 +488,24 @@ fun SettingsScreen() {
             checked = debugOpen,
             onCheckedChange = { v -> VodPrefs.setDebugOpen(v) },
         )
+        // 网盘/网页解析: 解析接口来自当前配置的 parses 字段.
+        // 读 parseRevision 建立重组依赖 (配置导入/切换时 +1 触发刷新).
+        @Suppress("UNUSED_VARIABLE") val parseRev = parseRevision
+        val parseBeans = com.github.catvod.parser.ParseConfig.parseBeans
+        ListItem(
+            headlineContent = { Text("默认解析接口") },
+            supportingContent = {
+                Text(
+                    if (parseBeans.isEmpty()) "当前配置未提供解析接口"
+                    else "当前: " + (com.github.catvod.parser.ParseConfig.defaultParseName.ifEmpty { "未选择" }) +
+                        "  (共 ${parseBeans.size} 个, 用于网盘/网页嗅探)"
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.clickableSetting { showParsePicker = true },
+        )
     }
 
     // ---------------- 弹幕 ----------------
@@ -548,9 +567,15 @@ fun SettingsScreen() {
                         busy = true
                         EngineClient.unload()
                         try {
+                            // 所有 spider 产物 (jar / csp / 插件 so / siteconfig / logs)
+                            // 都在配置专有工作目录里, 整体删除即可彻底清理.
+                            com.mobile.js.App.workDir()?.let { dir ->
+                                if (dir.exists()) dir.deleteRecursively()
+                                dir.mkdirs()
+                            }
+                            // 兼容清理旧版本残留在全局 filesDir 的 jar.
                             val jar = File(context.filesDir, "main.jar")
                             if (jar.exists()) jar.delete()
-                            // 本地缓存模式会复用已下载的主 jar, 清理时一并删除以便重新下载.
                             context.filesDir.listFiles { f ->
                                 f.name.startsWith("main_") && f.name.endsWith(".jar")
                             }?.forEach { it.delete() }
@@ -780,6 +805,34 @@ fun SettingsScreen() {
                 com.me.ubox.player.DecoderPrefs.setMode(picked)
             },
             onDismiss = { showDecoderPicker = false },
+        )
+    }
+    if (showParsePicker) {
+        val beans = com.github.catvod.parser.ParseConfig.parseBeans
+        val names = beans.map { it.name }
+        SinglePickSheet(
+            title = "默认解析接口",
+            items = names,
+            labelOf = { it },
+            subtitleOf = { name ->
+                when (beans.firstOrNull { it.name == name }?.type) {
+                    com.github.catvod.parser.ParseBean.TYPE_WEB -> "网页嗅探"
+                    com.github.catvod.parser.ParseBean.TYPE_JSON -> "JSON 接口"
+                    com.github.catvod.parser.ParseBean.TYPE_JSON_EXT -> "JSON 扩展"
+                    com.github.catvod.parser.ParseBean.TYPE_MIX -> "聚合解析"
+                    com.github.catvod.parser.ParseBean.TYPE_SUPER -> "超级解析 (嗅探+JSON)"
+                    else -> "解析接口"
+                }
+            },
+            current = com.github.catvod.parser.ParseConfig.defaultParseName,
+            isSelected = { it == com.github.catvod.parser.ParseConfig.defaultParseName },
+            onPick = { picked ->
+                com.github.catvod.parser.ParseConfig.setDefault(picked)
+                parseRevision++
+                showParsePicker = false
+                say("默认解析已切换为: $picked")
+            },
+            onDismiss = { showParsePicker = false },
         )
     }
     if (showDanmuSetting) {
@@ -1075,28 +1128,57 @@ private fun Modifier.clickableSetting(
         )
 }
 
+/** 重启已排程 (防止 2.5s 窗口内连点多个线路导致重复启动). */
+private var restartScheduled = false
+
 /**
  * 配置/线路切换后重启应用 (对照原版 ModelSettingFragment.restartAppAfterConfigChanged):
- * 提示 + 2.5s 延迟后由独立进程的跳板页重新拉起应用 (见 [com.me.ubox.AppRestart]).
+ * Toast 提示 + 2.5s 延迟后由系统 AlarmManager 拉起新的 MainActivity 并杀掉当前进程.
  *
  * 为什么必须重启而不是只刷 StateFlow: ConfigStore.loaded 变化只驱动了监听它的 UI,
  * 但自绘返回栈里的二级页 (详情/播放/浏览) 与各 VM 缓存 (首页 tabStates、
  * 保活的 SearchResultsViewModel) 仍持旧站源数据, 引擎 spider 实例同理;
- * 整个进程重建才能保证切换彻底.
+ * 整个进程重建才能保证切换彻底 (对照原版 System.exit(0) 的效果).
  *
- * [cleanOld] = true (换了配置地址): 退出前清理旧配置遗留的 jar / js 缓存文件.
+ * 关键: 不能 "startActivity 后立刻 killProcess" —— MainActivity 与设置页同属一个进程,
+ * 进程被杀时新 Activity 尚未创建完成, 表现为"提示重启却直接退出 APP". 必须把拉起动作
+ * 交给系统 AlarmManager 持有的 PendingIntent, 当前进程退出后系统仍能创建新进程.
  */
 private fun restartAppAfterConfigChanged(
     context: android.content.Context,
-    cleanOld: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
 ) {
+    if (restartScheduled) return
+    restartScheduled = true
     com.me.ubox.ui.AppSnackbar.show("配置已切换, 即将自动重启应用")
-    com.me.ubox.AppRestart.restart(context) {
-        if (cleanOld) {
-            com.me.ubox.data.ConfigCleaner.cleanOldConfigFiles(
-                com.me.ubox.data.ConfigCleaner.mainJarName(ConfigStore.loaded.value),
-            )
-        }
+    scope.launch {
+        // 留出时间让用户看到提示, 再安排系统级重启.
+        delay(2500)
+
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, com.me.ubox.ui.MainActivity::class.java)
+        // 清掉旧 task, 让重启后回到干净的初始页面.
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+
+        // PendingIntent 由系统持有: 当前进程被杀后, 闹钟到点仍可拉起新进程的 MainActivity.
+        val pendingIntent = android.app.PendingIntent.getActivity(
+            context,
+            1001,
+            launchIntent,
+            android.app.PendingIntent.FLAG_ONE_SHOT or
+                android.app.PendingIntent.FLAG_IMMUTABLE or
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val alarm = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        // setAlarmClock 精确触发且不受 Doze / 后台启动限制影响, 也无需精确闹钟权限.
+        alarm.setAlarmClock(
+            android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 300, pendingIntent),
+            pendingIntent,
+        )
+
+        // 结束旧进程; 新进程由上面的系统闹钟拉起.
+        android.os.Process.killProcess(android.os.Process.myPid())
+        exitProcess(0)
     }
 }
 

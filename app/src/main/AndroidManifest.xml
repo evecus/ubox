@@ -46,16 +46,6 @@
             </intent-filter>
         </activity>
 
-        <!-- 重启跳板页: 独立进程, 主进程退出后由它重新拉起主界面 (见 AppRestart) -->
-        <activity
-            android:name=".AppRestart$RestartActivity"
-            android:exported="false"
-            android:process=":restart"
-            android:taskAffinity=""
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:theme="@style/RestartTheme" />
-
         <!-- 视频下载前台服务 -->
         <service
             android:name=".service.DownloadService"
