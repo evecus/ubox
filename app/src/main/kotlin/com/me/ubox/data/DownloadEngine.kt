@@ -28,7 +28,7 @@ object DownloadEngine {
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(0) // 单集可能很大, 不设总时限; 由 shouldStop 控制
+        .callTimeout(0L, TimeUnit.SECONDS) // 单集可能很大, 不设总时限; 由 shouldStop 控制
         .followRedirects(true)
         .followSslRedirects(true)
         .build()

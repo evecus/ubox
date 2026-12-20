@@ -3,6 +3,7 @@ package com.me.ubox.service
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -230,10 +231,10 @@ class DownloadService : Service() {
     }
 
     private fun buildNotification(text: String, progress: Int, done: Boolean): android.app.Notification {
-        val open = android.content.PendingIntent.getActivity(
+        val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, com.me.ubox.ui.MainActivity::class.java),
-            android.content.PendingIntent.FLAG_IMMUTABLE or android.content.PendingIntent.FLAG_UPDATE_CURRENT,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)

@@ -94,7 +94,7 @@ fun DownloadScreen(
                 TaskDetail(
                     task = selected,
                     onPlay = { ep -> onPlayLocal(selected, ep) },
-                    onRetry = { DownloadService.action(androidx.compose.ui.platform.LocalContext.current, DownloadService.ACTION_RETRY, selected.id) },
+                    onRetry = { DownloadService.action(context, DownloadService.ACTION_RETRY, selected.id) },
                 )
             } else {
                 TaskList(tasks = tasks, onOpen = { selectedId = it.id })
@@ -131,6 +131,7 @@ private fun TaskList(tasks: List<DownloadTask>, onOpen: (DownloadTask) -> Unit) 
 
 @Composable
 private fun TaskCard(task: DownloadTask, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -168,7 +169,7 @@ private fun TaskCard(task: DownloadTask, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         IconButton(onClick = {
-            DownloadService.action(androidx.compose.ui.platform.LocalContext.current, DownloadService.ACTION_CANCEL, task.id)
+            DownloadService.action(context, DownloadService.ACTION_CANCEL, task.id)
             AppSnackbar.show("已删除下载任务")
         }) {
             Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.error)
