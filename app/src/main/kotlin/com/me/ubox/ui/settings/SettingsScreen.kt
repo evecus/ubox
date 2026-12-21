@@ -128,6 +128,8 @@ fun SettingsScreen() {
     var showLiveDialog by remember { mutableStateOf(false) }
     // 历史弹窗: null = 关闭, 否则为 UrlHistory.KIND_*
     var historyKind by remember { mutableStateOf<String?>(null) }
+    // "点播源"弹窗: 当前点播配置自带的直播源列表
+    var showVodLives by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf("") }
     var showHomeRecPicker by remember { mutableStateOf(false) }
@@ -273,7 +275,7 @@ fun SettingsScreen() {
 
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
         showThemePicker || showDecoderPicker || showDanmuSetting || showDanmuApi ||
-        showEngineLog || showVodDialog || showLiveDialog || historyKind != null
+        showEngineLog || showVodDialog || showLiveDialog || showVodLives || historyKind != null
 
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
     // 这里必须是"一个" BackHandler 内部按优先级分支 —— 多个 BackHandler 的生效顺序
@@ -291,6 +293,7 @@ fun SettingsScreen() {
                 showEngineLog = false
                 showVodDialog = false
                 showLiveDialog = false
+                showVodLives = false
                 historyKind = null
             }
             else -> AppShell.selectTab(AppShell.HOME_TAB)
@@ -705,7 +708,20 @@ fun SettingsScreen() {
             onNameInput = { liveNameInput = it },
             onSave = { saveLiveUrl() },
             onHistory = { historyKind = com.me.ubox.data.UrlHistory.KIND_LIVE },
+            onVodLives = { showVodLives = true },
             onDismiss = { showLiveDialog = false },
+        )
+    }
+    if (showVodLives) {
+        VodLivesDialog(
+            lives = ConfigStore.loaded.value?.lives ?: emptyList(),
+            onPick = { entry ->
+                liveUrlInput = entry.url
+                liveNameInput = entry.name
+                saveLiveUrl()
+                showVodLives = false
+            },
+            onDismiss = { showVodLives = false },
         )
     }
     historyKind?.let { kind ->
@@ -981,6 +997,7 @@ private fun LiveConfigDialog(
     onNameInput: (String) -> Unit,
     onSave: () -> Unit,
     onHistory: () -> Unit,
+    onVodLives: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val remoteMode by TvMode.isRemote.collectAsStateWithLifecycle()
@@ -1023,6 +1040,11 @@ private fun LiveConfigDialog(
                     SettingsActionButton(
                         label = "历史",
                         onClick = onHistory,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SettingsActionButton(
+                        label = "点播源",
+                        onClick = onVodLives,
                     )
                 }
             }
@@ -1155,6 +1177,56 @@ private fun restartAppAfterConfigChanged(
     }
 }
 
+
+/** 点播源弹窗: 列出当前点播配置自带的直播源 (无配置 / 配置不带直播源 = 空), 点击应用为直播源. */
+@Composable
+private fun VodLivesDialog(
+    lives: List<com.me.ubox.data.LiveEntry>,
+    onPick: (com.me.ubox.data.LiveEntry) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("点播源自带直播源") },
+        text = {
+            if (lives.isEmpty()) {
+                Text("暂无直播源", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(com.me.ubox.ui.components.TvFocusRoom),
+                ) {
+                    items(lives.size) { i ->
+                        val entry = lives[i]
+                        TvFocusable(
+                            autofocus = i == 0,
+                            radius = 8.dp,
+                            onTap = { onPick(entry) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = entry.name,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = entry.url,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TvDialogButton("关闭", onDismiss) },
+    )
+}
 
 /** 配置 / 直播地址历史弹窗: 点条目回填输入框, 右侧"删除"移除该条. */
 @Composable

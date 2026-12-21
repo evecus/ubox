@@ -29,6 +29,9 @@ object Ctx {
  *  - 加密配置: 8位** + base64 / 2423 AES-CBC / ;pk; AES-ECB (引擎侧解密)
  *  - 整体 base64 / @ 拼接多段 base64 / 带 // 注释的轻量 JSON
  */
+/** 点播配置自带的一条直播源. */
+data class LiveEntry(val name: String, val url: String)
+
 class Config(var url: String) {
 
     var base: String = ""
@@ -44,6 +47,9 @@ class Config(var url: String) {
 
     /** 配置里的 "danmaku" 字段 (原版 ApiConfig.getDanmaku()), fetch 时填充. */
     var danmakuApi: String = ""
+
+    /** 配置自带的直播源 ("lives" 数组, 对照 NovaTV ApiConfig: name + url/api). 只保留 http(s) 地址. */
+    var lives: List<LiveEntry> = emptyList()
 
     /** 解析出站点的那份配置文本 (解密/解码后), 供本地缓存保存. */
     var rawText: String = ""
@@ -63,6 +69,7 @@ class Config(var url: String) {
         base = meta.optString("base")
         spiderRaw = JsonUtil.optStringOrNull(map, "spider") ?: ""
         danmakuApi = (JsonUtil.optStringOrNull(map, "danmaku") ?: "").trim()
+        lives = parseLives(map.opt("lives"))
         val cachedLines = mutableListOf<ConfigLine>()
         val arr = meta.optJSONArray("lines")
         if (arr != null) {
@@ -140,6 +147,7 @@ class Config(var url: String) {
             if (sitesRaw != null && sitesRaw.length() > 0) {
                 spiderRaw = JsonUtil.optStringOrNull(map, "spider") ?: ""
                 danmakuApi = (JsonUtil.optStringOrNull(map, "danmaku") ?: "").trim()
+                lives = parseLives(map.opt("lives"))
                 parseSites(sitesRaw)
                 rawText = text
                 fromCache = false
@@ -165,6 +173,31 @@ class Config(var url: String) {
             throw ConfigException("配置中没有可用源 (sites 为空)")
         }
         throw ConfigException("配置跳转层级过多, 已终止 (超过 6 层)")
+    }
+
+    /**
+     * 解析 "lives": 元素可为对象 {name, url | api, type...} 或直接是地址字符串.
+     * 取 url, 为空取 api; 非 http(s) (proxy:// / csp 爬虫直播 / clan://) 无法作为直播源地址, 跳过; 同址去重.
+     */
+    private fun parseLives(raw: Any?): List<LiveEntry> {
+        val arr = raw as? JSONArray ?: return emptyList()
+        val out = mutableListOf<LiveEntry>()
+        for (i in 0 until arr.length()) {
+            val item = arr.opt(i)
+            var name = ""
+            var u = ""
+            if (item is JSONObject) {
+                name = (JsonUtil.optStringOrNull(item, "name") ?: "").trim()
+                u = (JsonUtil.optStringOrNull(item, "url") ?: "").trim()
+                if (u.isEmpty()) u = (JsonUtil.optStringOrNull(item, "api") ?: "").trim()
+            } else if (item is String) {
+                u = item.trim()
+            }
+            if (!u.startsWith("http://") && !u.startsWith("https://")) continue
+            if (out.any { it.url == u }) continue
+            out.add(LiveEntry(name.ifEmpty { "线路${out.size + 1}" }, u))
+        }
+        return out
     }
 
     private suspend fun fetchBody(u: String): String? {
