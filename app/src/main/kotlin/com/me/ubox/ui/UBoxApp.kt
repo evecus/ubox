@@ -226,24 +226,29 @@ private fun RouteOwned(content: @Composable () -> Unit) {
 }
 
 /**
- * TV (遥控器) 路由页面保活: 路由栈里被新页面盖住的页面不销毁, 仅隐藏, 返回键回来时原样显示
- * (滚动位置 / 选中项 / 输入内容 / 弹层状态都在), 并把焦点还给离开前聚焦的控件.
+ * 路由页面保活 (手机 / 平板 / TV 通用): 路由栈里被新页面盖住的页面不销毁, 仅隐藏, 返回时原样显示
+ * (滚动位置 / 选中项 / 输入内容 / 弹层状态都在). TV (遥控器) 另外把焦点还给离开前聚焦的控件;
+ * 手机 / 平板没有焦点登记 (控件不登记, 恢复时无事可做).
  *
  * 隐藏的页面:
  *   - alpha = 0 不绘制, 拦截全部指针事件;
  *   - [LocalPageVisible] = false 退出焦点遍历 (遥控器方向键不会跑进被盖住的页面), 且其
  *     BackHandler / autofocus 不生效 (同页签保活, 见 [KeepAliveStack]);
  *   - [PageFocusMemory] 记住最后聚焦的控件, 重新可见时 [PageFocusMemory.restore].
- * 手机 / 平板不走这里 (仍只组合栈顶, 行为不变).
  */
 @Composable
 private fun KeptRoute(visible: Boolean, content: @Composable () -> Unit) {
     val memory = remember { PageFocusMemory() }
     // 页面是否被盖住过: 首次显示 (新进入) 走各页面自己的 autofocus, 只有"盖住后重新可见"才恢复焦点.
     val wasCovered = remember { booleanArrayOf(false) }
+    val remote by TvMode.isRemote.collectAsStateWithLifecycle()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(visible) {
         if (!visible) {
             wasCovered[0] = true
+            // 手机 / 平板: 被盖住的页面若还握着输入框焦点, 软键盘会留在上层页面上, 这里清掉.
+            // (TV 不清: 此时焦点多半已在上层页面, 清焦点会抢掉它.)
+            if (!remote) focusManager.clearFocus(force = true)
         } else if (wasCovered[0]) {
             wasCovered[0] = false
             memory.restore()
@@ -270,7 +275,6 @@ private fun KeptRoute(visible: Boolean, content: @Composable () -> Unit) {
 fun UBoxApp() {
     val backStack = remember { mutableStateListOf<Route>(Route.Main) }
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
-    val remote by TvMode.isRemote.collectAsStateWithLifecycle()
     BackHandler(enabled = backStack.size > 1) {
         backStack.removeAt(backStack.size - 1)
     }
@@ -441,17 +445,13 @@ fun UBoxApp() {
 
         }
         }
-        if (remote) {
-            // TV: 栈内所有页面保持组合, 只有栈顶可见 (返回键回到上一页时状态与焦点原样恢复, 见 KeptRoute).
-            // key = 栈位置 + 路由: 栈顶换成别的路由 (换源 pushReplacement) 时新建页面;
-            // 搜索页例外 —— 提交搜索会回填该条目的输入词 (路由对象变了, 页面不能重建丢掉状态/焦点).
-            backStack.forEachIndexed { index, r ->
-                key(index, if (r is Route.Search) "search" else r) {
-                    KeptRoute(visible = index == backStack.lastIndex) { renderRoute(r) }
-                }
+        // 三端统一: 栈内所有页面保持组合, 只有栈顶可见 (返回时页面状态原样恢复; TV 另外恢复焦点, 见 KeptRoute).
+        // key = 栈位置 + 路由: 栈顶换成别的路由 (换源 pushReplacement) 时新建页面;
+        // 搜索页例外 —— 提交搜索会回填该条目的输入词 (路由对象变了, 页面不能重建丢掉状态).
+        backStack.forEachIndexed { index, r ->
+            key(index, if (r is Route.Search) "search" else r) {
+                KeptRoute(visible = index == backStack.lastIndex) { renderRoute(r) }
             }
-        } else {
-            renderRoute(backStack.last())
         }
     }
 }
