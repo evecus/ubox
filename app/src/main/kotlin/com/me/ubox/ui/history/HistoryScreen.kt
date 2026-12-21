@@ -55,11 +55,31 @@ fun HistoryScreen(
     val remote by TvMode.isRemote.collectAsStateWithLifecycle()
     var items by remember { mutableStateOf<List<HistoryItem>?>(null) }
 
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // 最近一次点开的条目: 看完返回时它会被 History.record 顶到最前, 刷新后要滚回它所在位置,
+    // 否则焦点记忆指向的条目落在屏幕外 (未组合), 焦点恢复不了.
+    var openedKey by remember { mutableStateOf<String?>(null) }
+
     fun reload() {
         items = History.list()
     }
 
-    LaunchedEffect(Unit) { reload() }
+    // 首次进入加载; TV 下本页被详情/播放页盖住后保活不销毁, 返回重新可见时刷新观看记录.
+    val pageVisible = com.me.ubox.ui.components.LocalPageVisible.current
+    LaunchedEffect(pageVisible) {
+        if (!pageVisible) return@LaunchedEffect
+        val fresh = History.list()
+        items = fresh
+        val key = openedKey ?: return@LaunchedEffect
+        openedKey = null
+        val idx = fresh.indexOfFirst { it.siteKey + "#" + it.vodId == key }
+        if (idx < 0) return@LaunchedEffect
+        // 等新列表布局完, 条目已在可视区就不动 (保持进入前的滚动位置).
+        androidx.compose.runtime.withFrameNanos { }
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
+            gridState.scrollToItem(idx)
+        }
+    }
 
     // 独立页面: 自带顶栏, 不显示底部栏/左侧栏 (同搜索页).
     // TV 遥控器用返回键, 顶栏不放返回按钮.
@@ -67,7 +87,16 @@ fun HistoryScreen(
         topBar = { SimpleTopBar(title = "观看历史", onBack = if (remote) null else onBack) },
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            HistoryContent(items = items, tv = tv, onOpenDetail = onOpenDetail, reload = ::reload)
+            HistoryContent(
+                items = items,
+                tv = tv,
+                gridState = gridState,
+                onOpenDetail = { siteKey, vodId, name ->
+                    openedKey = "$siteKey#$vodId"
+                    onOpenDetail(siteKey, vodId, name)
+                },
+                reload = ::reload,
+            )
         }
     }
 }
@@ -76,6 +105,7 @@ fun HistoryScreen(
 private fun HistoryContent(
     items: List<HistoryItem>?,
     tv: Boolean,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     onOpenDetail: (String, String, String) -> Unit,
     reload: () -> Unit,
 ) {
@@ -93,6 +123,7 @@ private fun HistoryContent(
         return
     }
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = if (tv) 170.dp else 130.dp),
         contentPadding = PaddingValues(if (tv) 16.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp),

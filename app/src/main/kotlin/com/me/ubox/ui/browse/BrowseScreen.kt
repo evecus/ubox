@@ -59,6 +59,7 @@ import com.me.ubox.ui.components.LoadingBox
 import com.me.ubox.ui.components.NetworkImage
 import com.me.ubox.ui.components.TvDialogButton
 import com.me.ubox.ui.components.TvFocusable
+import com.me.ubox.ui.components.pageFocusGuard
 import com.me.ubox.ui.components.VodPoster
 import kotlinx.coroutines.launch
 
@@ -110,7 +111,7 @@ fun BrowseScreen(
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                                 onSearch = { vm.search(searchText) },
                             ),
-                            modifier = Modifier.focusRequester(searchFocusRequester),
+                            modifier = Modifier.pageFocusGuard().focusRequester(searchFocusRequester),
                         )
                     }
                 } else {

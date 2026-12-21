@@ -72,6 +72,7 @@ import com.me.ubox.data.Site
 import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.TvButton
 import com.me.ubox.ui.components.TvFocusable
+import com.me.ubox.ui.components.pageFocusGuard
 import com.me.ubox.ui.dialogs.SinglePickSheet
 
 /**
@@ -551,6 +552,15 @@ private fun TvSearchLayout(
     LaunchedEffect(Unit) {
         try { inputFocusRequester.requestFocus() } catch (_: IllegalStateException) {}
     }
+    // 带词搜索时本页与结果页一起压栈, 创建时是被盖住的 (上面的自动获焦不生效);
+    // 之后从结果页返回、本页还没有可恢复的焦点时, 同样把焦点落到输入框 (见 PageFocusMemory.initialFocus).
+    val pageMemory = com.me.ubox.ui.components.LocalPageFocusMemory.current
+    androidx.compose.runtime.DisposableEffect(pageMemory, inputFocusRequester) {
+        pageMemory?.initialFocus = {
+            try { inputFocusRequester.requestFocus() } catch (_: IllegalStateException) { false }
+        }
+        onDispose { pageMemory?.initialFocus = null }
+    }
     Row(modifier = Modifier.fillMaxSize()) {
         // 左栏: 指定搜索源 + 输入框 + 搜索/清空 + 屏显键盘
         Box(modifier = Modifier.width(430.dp)) {
@@ -615,6 +625,10 @@ private fun TvLeftPanel(
     onPickSearchSite: () -> Unit,
 ) {
     var inputFocused by remember { mutableStateOf(false) }
+    val focusMemory = com.me.ubox.ui.components.LocalPageFocusMemory.current
+    androidx.compose.runtime.DisposableEffect(focusMemory, inputFocusRequester) {
+        onDispose { focusMemory?.forget(inputFocusRequester) }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         // 用 contentPadding (而不是外层 padding): 边距在滚动区内侧, 焦点放大不被裁.
@@ -658,7 +672,12 @@ private fun TvLeftPanel(
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { inputFocused = it.isFocused },
+                        .pageFocusGuard()
+                        .onFocusChanged {
+                            inputFocused = it.isFocused
+                            // 登记到页面焦点记忆 (从结果页返回时焦点回到输入框); 请求器挂在外层 Box 上, 指向同一焦点节点.
+                            focusMemory?.onFocusChanged(inputFocusRequester, it.isFocused)
+                        },
                     decorationBox = { inner ->
                         if (input.isEmpty()) {
                             Text(

@@ -263,7 +263,10 @@ fun SettingsScreen() {
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
     // 这里必须是"一个" BackHandler 内部按优先级分支 —— 多个 BackHandler 的生效顺序
     // 取决于注册顺序, 拆开会不可控.
-    BackHandler(enabled = remoteMode && shellTab == AppShell.SETTINGS_TAB) {
+    BackHandler(
+        enabled = remoteMode && shellTab == AppShell.SETTINGS_TAB &&
+            com.me.ubox.ui.components.LocalPageVisible.current,
+    ) {
         when {
             anyDialog -> {
                 showSiteFilter = false
