@@ -2,6 +2,7 @@ package com.me.ubox.data
 
 import com.me.ubox.data.Ctx.prefs
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 设置页"配置 / 直播"地址历史: 最新在前, 同址去重, 每类最多 30 条.
@@ -39,7 +40,48 @@ object UrlHistory {
 
     fun remove(kind: String, value: String) {
         saveAll(kind, list(kind).filter { it != value })
+        setName(kind, value, "")
     }
+
+    // ---- 名称 (选填): 链接 -> 自定义名称, 与历史列表独立存放 ----
+
+    private fun nameKey(kind: String) = "url_names_$kind"
+
+    private fun nameMap(kind: String): JSONObject {
+        val raw = prefs.getString(nameKey(kind), null) ?: return JSONObject()
+        return try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+    }
+
+    /** 该链接保存过的名称, 没有则返回空串. */
+    fun nameOf(kind: String, url: String): String {
+        val u = url.trim()
+        if (u.isEmpty()) return ""
+        return nameMap(kind).optString(u, "").trim()
+    }
+
+    /** 设置名称; name 为空 = 删除该链接的名称. 超长内容 (粘贴的 JSON) 不记录. */
+    fun setName(kind: String, url: String, name: String) {
+        val u = url.trim()
+        if (u.isEmpty() || u.length > MAX_LEN) return
+        val n = name.trim()
+        val map = nameMap(kind)
+        if (n.isEmpty()) {
+            if (!map.has(u)) return
+            map.remove(u)
+        } else {
+            if (map.optString(u, "") == n) return
+            map.put(u, n)
+        }
+        prefs.edit().putString(nameKey(kind), map.toString()).apply()
+    }
+
+    /** 展示用文案: 有名称显示名称, 否则显示链接. */
+    fun displayOf(kind: String, url: String): String =
+        nameOf(kind, url).ifEmpty { url }
 
     private fun saveAll(kind: String, items: List<String>) {
         val arr = JSONArray()

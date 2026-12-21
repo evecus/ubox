@@ -116,6 +116,13 @@ fun SettingsScreen() {
 
     var urlInput by remember { mutableStateOf(ConfigStore.loadUrl()) }
     var liveUrlInput by remember { mutableStateOf(LiveStore.liveUrl.value) }
+    // 配置/直播源的名称 (选填): 有名称时设置页显示名称, 否则显示链接.
+    var nameInput by remember {
+        mutableStateOf(com.me.ubox.data.UrlHistory.nameOf(com.me.ubox.data.UrlHistory.KIND_CONFIG, ConfigStore.loadUrl()))
+    }
+    var liveNameInput by remember {
+        mutableStateOf(com.me.ubox.data.UrlHistory.nameOf(com.me.ubox.data.UrlHistory.KIND_LIVE, LiveStore.liveUrl.value))
+    }
     // 点播/直播配置弹窗
     var showVodDialog by remember { mutableStateOf(false) }
     var showLiveDialog by remember { mutableStateOf(false) }
@@ -166,7 +173,12 @@ fun SettingsScreen() {
         )
         busy = false
         say(msg)
-        if (ok) com.me.ubox.data.UrlHistory.record(com.me.ubox.data.UrlHistory.KIND_CONFIG, text)
+        if (ok) {
+            com.me.ubox.data.UrlHistory.record(com.me.ubox.data.UrlHistory.KIND_CONFIG, text)
+            com.me.ubox.data.UrlHistory.setName(com.me.ubox.data.UrlHistory.KIND_CONFIG, text, nameInput)
+            // 应用后地址可能被规范化 (补 http:// 等), 同步记一份, 重启后仍能显示名称.
+            com.me.ubox.data.UrlHistory.setName(com.me.ubox.data.UrlHistory.KIND_CONFIG, ConfigStore.loadUrl(), nameInput)
+        }
         // 配置 URL 实际变化才重启 (对照原版 !oldApi.equals(url) 判断, 相同配置
         // 重复应用不重启): 只刷 StateFlow 的话, 返回栈里的详情/播放页与各 VM
         // 缓存仍持旧站源数据 (原版 ModelSettingFragment 对此整体重启应用).
@@ -225,8 +237,11 @@ fun SettingsScreen() {
     fun saveLiveUrl() {
         // 保存前 trim (对照 Flutter _saveLiveUrl: _liveUrlCtrl.text.trim()).
         val changed = LiveStore.setLiveUrl(liveUrlInput.trim())
+        val oldName = com.me.ubox.data.UrlHistory.nameOf(com.me.ubox.data.UrlHistory.KIND_LIVE, liveUrlInput)
+        val nameChanged = liveUrlInput.trim().isNotEmpty() && oldName != liveNameInput.trim()
+        com.me.ubox.data.UrlHistory.setName(com.me.ubox.data.UrlHistory.KIND_LIVE, liveUrlInput, liveNameInput)
         say(
-            if (changed) {
+            if (changed || nameChanged) {
                 if (liveUrlInput.trim().isEmpty()) "直播源已清除" else "直播源已保存"
             } else {
                 "直播源无变化"
@@ -294,7 +309,7 @@ fun SettingsScreen() {
             headlineContent = { Text("点播配置") },
             supportingContent = {
                 Text(
-                    urlInput.trim().ifEmpty { "未设置" },
+                    urlInput.trim().let { u -> if (u.isEmpty()) "未设置" else nameInput.trim().ifEmpty { u } },
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -354,7 +369,7 @@ fun SettingsScreen() {
             headlineContent = { Text("直播源设置") },
             supportingContent = {
                 Text(
-                    liveUrlInput.trim().ifEmpty { "未设置" },
+                    liveUrlInput.trim().let { u -> if (u.isEmpty()) "未设置" else liveNameInput.trim().ifEmpty { u } },
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -674,6 +689,8 @@ fun SettingsScreen() {
         VodConfigDialog(
             urlInput = urlInput,
             onUrlInput = { urlInput = it },
+            nameInput = nameInput,
+            onNameInput = { nameInput = it },
             busy = busy,
             onSave = { scope.launch { applyConfigInput(urlInput, false) } },
             onHistory = { historyKind = com.me.ubox.data.UrlHistory.KIND_CONFIG },
@@ -684,6 +701,8 @@ fun SettingsScreen() {
         LiveConfigDialog(
             liveUrlInput = liveUrlInput,
             onLiveUrlInput = { liveUrlInput = it },
+            nameInput = liveNameInput,
+            onNameInput = { liveNameInput = it },
             onSave = { saveLiveUrl() },
             onHistory = { historyKind = com.me.ubox.data.UrlHistory.KIND_LIVE },
             onDismiss = { showLiveDialog = false },
@@ -693,7 +712,14 @@ fun SettingsScreen() {
         UrlHistoryDialog(
             kind = kind,
             onPick = { v ->
-                if (kind == com.me.ubox.data.UrlHistory.KIND_CONFIG) urlInput = v else liveUrlInput = v
+                val name = com.me.ubox.data.UrlHistory.nameOf(kind, v)
+                if (kind == com.me.ubox.data.UrlHistory.KIND_CONFIG) {
+                    urlInput = v
+                    nameInput = name
+                } else {
+                    liveUrlInput = v
+                    liveNameInput = name
+                }
                 historyKind = null
             },
             onDismiss = { historyKind = null },
@@ -822,6 +848,34 @@ private fun SwitchRow(
     )
 }
 
+/** 名称输入框 (选填). TV: 聚焦不弹输入法, 确认键才弹, 与链接输入框一致. */
+@Composable
+private fun NameField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSave: () -> Unit,
+) {
+    val remoteMode by TvMode.isRemote.collectAsStateWithLifecycle()
+    val inputState = rememberTvInputState()
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text("名称 (选填)") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            if (remoteMode) inputState.close()
+            onSave()
+        }),
+        readOnly = remoteMode && !inputState.editing,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pageFocusGuard()
+            .then(if (remoteMode) Modifier.tvConfirmKeyboard(inputState) else Modifier),
+    )
+}
+
+
 /**
  * 点播配置弹窗: 输入框 + 保存配置 / 历史 (原来直接铺在设置页里的内容收进弹窗).
  * TV: 输入框聚焦不弹输入法, 确认键才弹; 按钮走 TvFocusable 焦点描边.
@@ -830,6 +884,8 @@ private fun SwitchRow(
 private fun VodConfigDialog(
     urlInput: String,
     onUrlInput: (String) -> Unit,
+    nameInput: String,
+    onNameInput: (String) -> Unit,
     busy: Boolean,
     onSave: () -> Unit,
     onHistory: () -> Unit,
@@ -877,6 +933,8 @@ private fun VodConfigDialog(
                         .focusRequester(focusRequester)
                         .then(if (remoteMode) Modifier.tvConfirmKeyboard(inputState) else Modifier),
                 )
+                Spacer(Modifier.height(8.dp))
+                NameField(value = nameInput, onValueChange = onNameInput, onSave = onSave)
                 Spacer(Modifier.height(10.dp))
                 Row {
                     SettingsActionButton(
@@ -919,6 +977,8 @@ private fun VodConfigDialog(
 private fun LiveConfigDialog(
     liveUrlInput: String,
     onLiveUrlInput: (String) -> Unit,
+    nameInput: String,
+    onNameInput: (String) -> Unit,
     onSave: () -> Unit,
     onHistory: () -> Unit,
     onDismiss: () -> Unit,
@@ -950,6 +1010,8 @@ private fun LiveConfigDialog(
                         .focusRequester(focusRequester)
                         .then(if (remoteMode) Modifier.tvConfirmKeyboard(inputState) else Modifier),
                 )
+                Spacer(Modifier.height(8.dp))
+                NameField(value = nameInput, onValueChange = onNameInput, onSave = onSave)
                 Spacer(Modifier.height(10.dp))
                 Row {
                     SettingsActionButton(
@@ -1127,7 +1189,7 @@ private fun UrlHistoryDialog(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
-                                    text = value,
+                                    text = com.me.ubox.data.UrlHistory.displayOf(kind, value),
                                     maxLines = 2,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
