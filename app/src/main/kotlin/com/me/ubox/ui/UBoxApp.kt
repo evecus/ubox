@@ -250,14 +250,12 @@ fun UBoxApp() {
     // 以快照订阅返回栈, 栈变化 -> 本函数重组 -> 提交后执行.
     val liveRoutes = backStack.toList()
     SideEffect {
-        val it = entries.entries.iterator()
-        while (it.hasNext()) {
-            val e = it.next()
-            if (liveRoutes.none { r -> r === e.key }) {
-                it.remove()
-                stateHolder.removeState(e.value.id)
-                e.value.viewModelStore.clear()
-            }
+        // 先收集再删: IdentityHashMap 的迭代器条目在 remove() 之后不能再读 (会抛 "Entry was removed").
+        val gone = entries.keys.filter { key -> liveRoutes.none { r -> r === key } }
+        for (key in gone) {
+            val removed = entries.remove(key) ?: continue
+            stateHolder.removeState(removed.id)
+            removed.viewModelStore.clear()
         }
     }
     BackHandler(enabled = backStack.size > 1) {
