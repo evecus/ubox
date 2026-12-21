@@ -57,15 +57,44 @@ object LiveStore {
         _liveUrlChanged.value = _liveUrl.value
     }
 
-    /** 保存直播源地址 (空地址 = 清除). 返回是否发生变化. */
-    fun setLiveUrl(url: String): Boolean {
+    private const val PREF_AUTO_KEY = "live_url_auto"
+
+    /** 当前直播源是否由"点播配置自带直播源"自动应用 (非用户手动配置). */
+    private fun isAuto(): Boolean = Ctx.prefs.getBoolean(PREF_AUTO_KEY, false)
+
+    /**
+     * 保存直播源地址 (空地址 = 清除). 返回是否发生变化.
+     * 默认视为用户手动配置 (清除自动标记); auto = true 仅供 [autoApplyFromConfig] 使用.
+     */
+    fun setLiveUrl(url: String, auto: Boolean = false): Boolean {
         val target = url.trim()
+        Ctx.prefs.edit().putBoolean(PREF_AUTO_KEY, auto && target.isNotEmpty()).apply()
         if (target == _liveUrl.value) return false
         _liveUrl.value = target
         Ctx.prefs.edit().putString(PREF_URL_KEY, target).apply()
         _liveUrlChanged.value = target
-        if (target.isNotEmpty()) UrlHistory.record(UrlHistory.KIND_LIVE, target)
+        if (target.isNotEmpty() && !auto) UrlHistory.record(UrlHistory.KIND_LIVE, target)
         return true
+    }
+
+    /**
+     * 点播配置应用后调用: 没有用户手动配置的直播源时, 自动应用配置自带的第一个直播源;
+     * 当前直播源本身是自动应用的, 则随配置更换 (新配置没有直播源就清空). 手动配置的不动.
+     */
+    fun autoApplyFromConfig(lives: List<com.me.ubox.data.LiveEntry>) {
+        val current = _liveUrl.value
+        if (current.isNotEmpty() && !isAuto()) return
+        val first = lives.firstOrNull()
+        if (first == null) {
+            if (current.isNotEmpty()) setLiveUrl("", auto = true)
+            return
+        }
+        if (first.url == current) {
+            Ctx.prefs.edit().putBoolean(PREF_AUTO_KEY, true).apply()
+        } else {
+            setLiveUrl(first.url, auto = true)
+        }
+        UrlHistory.setName(UrlHistory.KIND_LIVE, first.url, first.name)
     }
 
     /** 记录上次播放的频道名 (下次进入直播页自动定位). */

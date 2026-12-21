@@ -579,6 +579,7 @@ object ConfigStore {
             if (!hitCache) config.saveToCache()
             _danmakuApi.value = config.danmakuApi
             markLoaded(config)
+            com.me.ubox.data.live.LiveStore.autoApplyFromConfig(config.lives)
             val count = config.sites.count { it.isRealSource }
             val lineTip = if (config.lines.isNotEmpty()) ", ${config.lines.size} 条线路" else ""
             val jarTip = if (config.jarError.isNotEmpty()) "\n${config.jarError} (已跳过)" else ""

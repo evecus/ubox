@@ -130,6 +130,14 @@ fun SettingsScreen() {
     var historyKind by remember { mutableStateOf<String?>(null) }
     // "点播源"弹窗: 当前点播配置自带的直播源列表
     var showVodLives by remember { mutableStateOf(false) }
+    // 直播源被自动应用 (点播配置自带) 或在别处变化时, 同步输入框与名称.
+    val liveUrlNow by LiveStore.liveUrl.collectAsStateWithLifecycle()
+    LaunchedEffect(liveUrlNow) {
+        if (liveUrlInput.trim() != liveUrlNow) {
+            liveUrlInput = liveUrlNow
+            liveNameInput = com.me.ubox.data.UrlHistory.nameOf(com.me.ubox.data.UrlHistory.KIND_LIVE, liveUrlNow)
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf("") }
     var showHomeRecPicker by remember { mutableStateOf(false) }
