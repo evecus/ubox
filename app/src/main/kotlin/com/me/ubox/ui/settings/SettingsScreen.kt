@@ -962,7 +962,7 @@ private fun VodConfigDialog(
                 Spacer(Modifier.height(10.dp))
                 Row {
                     SettingsActionButton(
-                        label = "保存配置",
+                        label = "保存",
                         filled = true,
                         enabled = !busy,
                         onClick = onSave,
@@ -1040,7 +1040,7 @@ private fun LiveConfigDialog(
                 Spacer(Modifier.height(10.dp))
                 Row {
                     SettingsActionButton(
-                        label = "保存直播源",
+                        label = "保存",
                         filled = true,
                         onClick = onSave,
                     )
