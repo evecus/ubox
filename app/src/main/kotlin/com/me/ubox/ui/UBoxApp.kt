@@ -38,7 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,9 +64,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.me.ubox.TvMode
-import com.me.ubox.ui.components.LocalPageFocusMemory
+import com.me.ubox.ui.components.LocalPageFocus
 import com.me.ubox.ui.components.LocalPageVisible
-import com.me.ubox.ui.components.PageFocusMemory
+import com.me.ubox.ui.components.PageFocusState
 import com.me.ubox.ui.theme.UBoxTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -209,65 +210,31 @@ sealed class Route {
  * Activity 级缓存 —— 播放页退出不 clear, ExoPlayer 不 release (退出后后台继续播),
  * 且再次进入播放页/详情页会复用上一个条目的旧 VM.
  */
-private class RouteViewModelStoreOwner : ViewModelStoreOwner {
+private class RouteEntryState(val id: String) : ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
-}
 
-/** 给二级页面提供 per-route ViewModelStore, 页面离开组合树 (pop) 时清空. */
-@Composable
-private fun RouteOwned(content: @Composable () -> Unit) {
-    val owner = remember { RouteViewModelStoreOwner() }
-    DisposableEffect(owner) {
-        onDispose { owner.viewModelStore.clear() }
-    }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        content()
-    }
+    /** 本页最后聚焦的控件 (返回键回到本页时恢复, 见 PageFocusState). */
+    val focus = PageFocusState()
 }
 
 /**
- * 路由页面保活 (手机 / 平板 / TV 通用): 路由栈里被新页面盖住的页面不销毁, 仅隐藏, 返回时原样显示
- * (滚动位置 / 选中项 / 输入内容 / 弹层状态都在). TV (遥控器) 另外把焦点还给离开前聚焦的控件;
- * 手机 / 平板没有焦点登记 (控件不登记, 恢复时无事可做).
- *
- * 隐藏的页面:
- *   - alpha = 0 不绘制, 拦截全部指针事件;
- *   - [LocalPageVisible] = false 退出焦点遍历 (遥控器方向键不会跑进被盖住的页面), 且其
- *     BackHandler / autofocus 不生效 (同页签保活, 见 [KeepAliveStack]);
- *   - [PageFocusMemory] 记住最后聚焦的控件, 重新可见时 [PageFocusMemory.restore].
+ * 返回栈条目的页面状态. 自绘返回栈只组合栈顶, 被盖住的页面离开组合树 (不占内存),
+ * 但它的 ViewModel / 滚动位置 / 输入内容 / 焦点要留着, 返回时原样恢复:
+ *   - ViewModelStore 与 [PageFocusState] 挂在条目上, 条目出栈时才清 (见 UBoxApp 的清理);
+ *   - rememberSaveable (含 LazyList/LazyGridState 的滚动位置) 交给 SaveableStateHolder, 按条目 id 存取.
  */
+private val LocalRouteEntry = androidx.compose.runtime.compositionLocalOf<RouteEntryState?> { null }
+
+/** 给二级页面提供 per-route ViewModelStore (跟随返回栈条目: 被盖住时保留, 出栈时清空). */
 @Composable
-private fun KeptRoute(visible: Boolean, content: @Composable () -> Unit) {
-    val memory = remember { PageFocusMemory() }
-    // 页面是否被盖住过: 首次显示 (新进入) 走各页面自己的 autofocus, 只有"盖住后重新可见"才恢复焦点.
-    val wasCovered = remember { booleanArrayOf(false) }
-    val remote by TvMode.isRemote.collectAsStateWithLifecycle()
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(visible) {
-        if (!visible) {
-            wasCovered[0] = true
-            // 手机 / 平板: 被盖住的页面若还握着输入框焦点, 软键盘会留在上层页面上, 这里清掉.
-            // (TV 不清: 此时焦点多半已在上层页面, 清焦点会抢掉它.)
-            if (!remote) focusManager.clearFocus(force = true)
-        } else if (wasCovered[0]) {
-            wasCovered[0] = false
-            memory.restore()
-        }
+private fun RouteOwned(content: @Composable () -> Unit) {
+    val entry = LocalRouteEntry.current
+    if (entry == null) {
+        content()
+        return
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = if (visible) 1f else 0f },
-    ) {
-        CompositionLocalProvider(
-            LocalPageVisible provides visible,
-            LocalPageFocusMemory provides memory,
-        ) {
-            content()
-        }
-        // 隐藏时在最上层盖一层吞触摸的透明层: 命中测试先命中它, 栈顶页空白处的点击 / 鼠标式遥控器
-        // 不会穿透到被盖住页面的条目上 (只在根节点上消费, 子节点会先收到事件).
-        if (!visible) Box(modifier = Modifier.fillMaxSize().blockPointerInput())
+    CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
+        content()
     }
 }
 
@@ -275,6 +242,24 @@ private fun KeptRoute(visible: Boolean, content: @Composable () -> Unit) {
 fun UBoxApp() {
     val backStack = remember { mutableStateListOf<Route>(Route.Main) }
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
+    // 每个返回栈条目一份页面状态 (按对象身份区分: 同一路由可能先后入栈多次).
+    val entries = remember { java.util.IdentityHashMap<Route, RouteEntryState>() }
+    val nextEntryId = remember { longArrayOf(0L) }
+    val stateHolder = rememberSaveableStateHolder()
+    // 出栈的条目: 清 ViewModel (播放页 release ExoPlayer 等) 并丢掉它的 rememberSaveable 状态.
+    // 以快照订阅返回栈, 栈变化 -> 本函数重组 -> 提交后执行.
+    val liveRoutes = backStack.toList()
+    SideEffect {
+        val it = entries.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (liveRoutes.none { r -> r === e.key }) {
+                it.remove()
+                stateHolder.removeState(e.value.id)
+                e.value.viewModelStore.clear()
+            }
+        }
+    }
     BackHandler(enabled = backStack.size > 1) {
         backStack.removeAt(backStack.size - 1)
     }
@@ -304,6 +289,7 @@ fun UBoxApp() {
         if (backStack.last() is Route.Live) backStack.removeAt(backStack.size - 1)
     }
     Box(modifier = Modifier.fillMaxSize()) {
+        val route = backStack.last()
         // 点播三端都是单页 (信息 + 源 + 剧集 + 播放, 可切全屏).
         // 带搜索词跳转: 不经过搜索页, 一次性压入 [搜索页(回填输入词), 结果页]:
         // 只有栈顶的结果页会被组合, 搜索页不会闪现; 从结果页返回时仍回到已回填输入词的搜索页.
@@ -326,7 +312,20 @@ fun UBoxApp() {
                 backStack.add(Route.Vod(siteKey, vodId, name))
             }
         }
-        val renderRoute: @Composable (Route) -> Unit = { route ->
+        val entry = entries.getOrPut(route) { RouteEntryState("route-${nextEntryId[0]++}") }
+        stateHolder.SaveableStateProvider(entry.id) {
+        val pageView = androidx.compose.ui.platform.LocalView.current
+        remember(entry) { entry.focus.rootView = pageView }
+        // 重新进入本页 (从上层页面返回) 时恢复焦点; 等不到该控件 (条目已变) 就放弃.
+        LaunchedEffect(entry) {
+            entry.focus.arm()
+            kotlinx.coroutines.delay(1500)
+            entry.focus.disarm()
+        }
+        CompositionLocalProvider(
+            LocalRouteEntry provides entry,
+            LocalPageFocus provides entry.focus,
+        ) {
         when (route) {
         Route.Main -> MainShell(
             tv = tv,
@@ -362,11 +361,15 @@ fun UBoxApp() {
                     // 对照原版 etSearch 保留已搜文本), 再推结果页.
                     val idx = backStack.indexOfFirst { it is Route.Search }
                     if (idx >= 0) {
-                        backStack[idx] = Route.Search(
+                        val old = backStack[idx]
+                        val updated = Route.Search(
                             initialQuery = q,
                             searchSiteKey = siteKey,
                             autoSearch = false,
                         )
+                        // 条目身份不变: 搜索页的 ViewModel / 焦点 / 滚动状态沿用 (不能当成新页面).
+                        entries.remove(old)?.let { entries[updated] = it }
+                        backStack[idx] = updated
                     }
                     backStack.add(Route.SearchResults(query = q, searchSiteKey = siteKey))
                 },
@@ -445,13 +448,6 @@ fun UBoxApp() {
 
         }
         }
-        // 三端统一: 栈内所有页面保持组合, 只有栈顶可见 (返回时页面状态原样恢复; TV 另外恢复焦点, 见 KeptRoute).
-        // key = 栈位置 + 路由: 栈顶换成别的路由 (换源 pushReplacement) 时新建页面;
-        // 搜索页例外 —— 提交搜索会回填该条目的输入词 (路由对象变了, 页面不能重建丢掉状态).
-        backStack.forEachIndexed { index, r ->
-            key(index, if (r is Route.Search) "search" else r) {
-                KeptRoute(visible = index == backStack.lastIndex) { renderRoute(r) }
-            }
         }
     }
 }
@@ -602,37 +598,38 @@ private fun KeepAliveStack(
     index: Int,
     pages: List<@Composable () -> Unit>,
 ) {
-    // 整个外壳被路由栈里的上层页面盖住时 (TV 页面保活, 见 KeptRoute), 两个页签都不可见.
-    val shellVisible = LocalPageVisible.current
+    // 页签各记各的焦点 (挂在路由条目的 PageFocusState 下, 外壳被盖住再回来也在):
+    // 设置页按返回键回首页时, 首页焦点回到离开前的控件 (如右上角"设置"按钮).
+    val parentFocus = LocalPageFocus.current
+    val pageView = androidx.compose.ui.platform.LocalView.current
     Box(modifier = Modifier.fillMaxSize()) {
         pages.forEachIndexed { i, page ->
-            key(i) {
-                val visible = shellVisible && i == index
-                // 每个页签各自的焦点记忆: 设置页按返回键回首页 / 从上层页面返回外壳时,
-                // 首页焦点回到离开前的控件 (例如首页右上角的"设置"按钮); 首次显示不恢复.
-                val memory = remember { PageFocusMemory() }
-                val wasHidden = remember { booleanArrayOf(i != index) }
-                LaunchedEffect(visible) {
-                    if (!visible) {
-                        wasHidden[0] = true
-                    } else if (wasHidden[0]) {
-                        wasHidden[0] = false
-                        memory.restore()
-                    }
+            val visible = i == index
+            val tabFocus = remember(parentFocus, i) { parentFocus?.child(i) }
+            remember(tabFocus) { tabFocus?.rootView = pageView }
+            val hiddenBefore = remember { booleanArrayOf(!visible) }
+            LaunchedEffect(visible) {
+                if (!visible) {
+                    hiddenBefore[0] = true
+                } else if (hiddenBefore[0]) {
+                    hiddenBefore[0] = false
+                    tabFocus?.arm()
+                    kotlinx.coroutines.delay(1500)
+                    tabFocus?.disarm()
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(if (visible) 1f else 0f)
-                        .graphicsLayer { alpha = if (visible) 1f else 0f }
-                        .then(if (visible) Modifier else Modifier.blockPointerInput()),
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(if (visible) 1f else 0f)
+                    .graphicsLayer { alpha = if (visible) 1f else 0f }
+                    .then(if (visible) Modifier else Modifier.blockPointerInput()),
+            ) {
+                CompositionLocalProvider(
+                    LocalPageVisible provides visible,
+                    LocalPageFocus provides tabFocus,
                 ) {
-                    CompositionLocalProvider(
-                        LocalPageVisible provides visible,
-                        LocalPageFocusMemory provides memory,
-                    ) {
-                        page()
-                    }
+                    page()
                 }
             }
         }

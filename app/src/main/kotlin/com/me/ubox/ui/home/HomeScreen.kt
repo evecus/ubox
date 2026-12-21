@@ -431,9 +431,18 @@ private fun HomeGrid(
     onLoadMore: () -> Unit,
     onOpenVod: (com.me.ubox.data.VodItem) -> Unit,
 ) {
-    // 每个 Tab 独立滚动位置 (对照 Flutter IndexedStack 的保活语义).
+    // 每个 Tab 独立滚动位置. 进详情页后首页被销毁, 位置镜像进 rememberSaveable, 返回时按它重建 LazyGridState.
+    val savedPositions = androidx.compose.runtime.saveable.rememberSaveable { LinkedHashMap<String, IntArray>() }
     val gridStates = remember { mutableMapOf<String, LazyGridState>() }
-    val gridState = gridStates.getOrPut(tabId) { LazyGridState() }
+    val gridState = gridStates.getOrPut(tabId) {
+        val pos = savedPositions[tabId]
+        if (pos != null) LazyGridState(pos[0], pos[1]) else LazyGridState()
+    }
+    LaunchedEffect(gridState, tabId) {
+        androidx.compose.runtime.snapshotFlow {
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) -> savedPositions[tabId] = intArrayOf(index, offset) }
+    }
     // TV: 纵向换行保持同一列 (见 tvGridVerticalFocus); 每个页签独立记录.
     val gridFocus = remember(tabId) { com.me.ubox.ui.components.TvGridFocus() }
     // 触底加载更多

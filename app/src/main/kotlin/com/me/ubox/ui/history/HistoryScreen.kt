@@ -53,28 +53,22 @@ fun HistoryScreen(
 ) {
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
     val remote by TvMode.isRemote.collectAsStateWithLifecycle()
-    var items by remember { mutableStateOf<List<HistoryItem>?>(null) }
-
+    // 同步读取初始列表 (本地存储, 很快): 返回时第一帧就有数据, 网格才能原样还原滚动位置.
+    var items by remember { mutableStateOf<List<HistoryItem>?>(History.list()) }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    // 最近一次点开的条目: 看完返回时它会被 History.record 顶到最前, 刷新后要滚回它所在位置,
-    // 否则焦点记忆指向的条目落在屏幕外 (未组合), 焦点恢复不了.
-    var openedKey by remember { mutableStateOf<String?>(null) }
+    // 最近点开的条目: 看完返回时它已被 History.record 顶到最前, 若不在可视区就滚回去,
+    // 否则焦点记录指向的条目未组合, 焦点恢复不了.
+    var openedKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     fun reload() {
         items = History.list()
     }
 
-    // 首次进入加载; TV 下本页被详情/播放页盖住后保活不销毁, 返回重新可见时刷新观看记录.
-    val pageVisible = com.me.ubox.ui.components.LocalPageVisible.current
-    LaunchedEffect(pageVisible) {
-        if (!pageVisible) return@LaunchedEffect
-        val fresh = History.list()
-        items = fresh
+    LaunchedEffect(Unit) {
         val key = openedKey ?: return@LaunchedEffect
         openedKey = null
-        val idx = fresh.indexOfFirst { it.siteKey + "#" + it.vodId == key }
+        val idx = items?.indexOfFirst { it.siteKey + "#" + it.vodId == key } ?: -1
         if (idx < 0) return@LaunchedEffect
-        // 等新列表布局完, 条目已在可视区就不动 (保持进入前的滚动位置).
         androidx.compose.runtime.withFrameNanos { }
         if (gridState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
             gridState.scrollToItem(idx)

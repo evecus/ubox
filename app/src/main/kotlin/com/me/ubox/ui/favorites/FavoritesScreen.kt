@@ -54,16 +54,13 @@ fun FavoritesScreen(
 ) {
     val tv by TvMode.isTV.collectAsStateWithLifecycle()
     val remote by TvMode.isRemote.collectAsStateWithLifecycle()
-    var items by remember { mutableStateOf<List<FavoriteItem>?>(null) }
+    // 同步读取初始列表 (本地存储, 很快): 从详情页返回、页面重新组合时第一帧就有数据,
+    // 网格才能把保存的滚动位置原样还原 (先空后有会被夹回顶部). 返回后收藏状态变化也由重新组合读到最新.
+    var items by remember { mutableStateOf<List<FavoriteItem>?>(Favorites.list()) }
 
     fun reload() {
         items = Favorites.list()
     }
-
-    // 首次进入加载; TV 下本页被详情/播放页盖住后保活不销毁, 返回重新可见时刷新
-    // (在详情页里改了收藏状态), 列表位置与焦点由页面保活 + 焦点记忆还原 (见 UBoxApp.KeptRoute).
-    val pageVisible = com.me.ubox.ui.components.LocalPageVisible.current
-    LaunchedEffect(pageVisible) { if (pageVisible) reload() }
 
     // 独立页面: 自带顶栏, 不显示底部栏/左侧栏 (同搜索页).
     // TV 遥控器用返回键, 顶栏不放返回按钮.

@@ -46,6 +46,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.currentCompositeKeyHash
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
@@ -128,72 +129,80 @@ import kotlinx.coroutines.withContext
 val LocalPageVisible = compositionLocalOf { true }
 
 /**
- * 页面焦点记忆 (TV 返回键回到上一页时恢复进入前的焦点位置).
+ * 页面焦点记录 (TV 遥控器: 用返回键回到上一页时恢复进入前聚焦的控件).
  *
- * 路由栈里被新页面盖住的页面不销毁 (见 UBoxApp 的 KeptRoute), 只是 [LocalPageVisible] = false
- * 退出焦点遍历; 此时它的焦点会被系统清掉. 每个页面持有一个记忆: 页面内的可聚焦控件
- * ([TvFocusable] / [TvButton]) 获得焦点时登记自己的 [FocusRequester]; 页面重新可见时由
- * [restore] 把焦点还给最后一个登记的控件 (控件与其滚动位置因页面保活而原样保留).
+ * 返回栈只组合栈顶页面, 被盖住的页面会离开组合树 (不占内存), 回来时重新组合, 焦点自然丢失.
+ * 这里把"最后聚焦的控件"记在页面之外 (跟随路由条目, 见 UBoxApp.RouteEntryState),
+ * 滚动位置等由 SaveableStateHolder 还原; 页面重新组合出该控件后, 它凭同一个 key 把焦点要回来.
  *
- * 只在获得焦点时更新 [last]; 失去焦点 (含页面被隐藏导致的失焦) 不清除它.
+ * 控件 key = 控件在组合树中的位置哈希 ([currentCompositeKeyHash], 与 rememberSaveable 区分
+ * 控件所用的是同一个值): 页面结构不变时每次重新组合都相同, 懒列表里按条目 key/序号区分,
+ * 所以各控件无需手工起名.
  */
-class PageFocusMemory {
-    /** 最近获得过焦点的控件, 最新的在末尾 (只留少量; 控件销毁时经 [forget] 移除). */
-    private val recent = ArrayList<FocusRequester>()
+class PageFocusState {
+    /** 页面所在窗口的根 View: 对话框 / 底部弹层是另一个窗口, 其中的控件不登记 (否则会覆盖页面真正的焦点). */
+    var rootView: android.view.View? = null
 
-    /** 当前持有焦点的控件 (用于确认恢复已生效). */
-    private var current: FocusRequester? = null
+    /** 最近一次聚焦的控件 key. */
+    var lastKey: Int? = null
 
-    /** 页面的"初始焦点"动作 (页面可选设置): 没有可恢复的焦点时, 重新可见后用它落焦点. 返回是否成功. */
-    var initialFocus: (() -> Boolean)? = null
+    /** 等待恢复焦点的控件 key; 对应控件组合出来并成功要到焦点后清空. */
+    var pendingKey by mutableStateOf<Int?>(null)
 
-    fun onFocusChanged(requester: FocusRequester, focused: Boolean) {
-        if (focused) {
-            recent.remove(requester)
-            recent.add(requester)
-            if (recent.size > 8) recent.removeAt(0)
-            current = requester
-        } else if (current === requester) {
-            current = null
-        }
+    private val children = HashMap<Int, PageFocusState>()
+
+    /** 子区域 (外壳的首页 / 设置页签): 各自记各自的, 页签切换时分别恢复. */
+    fun child(index: Int): PageFocusState = children.getOrPut(index) { PageFocusState() }
+
+    fun record(key: Int, view: android.view.View) {
+        if (view === rootView) lastKey = key
     }
 
-    /**
-     * 控件离开组合 (如对话框关闭 / 懒列表条目回收) 时移除, 避免恢复焦点时命中已失效的请求器;
-     * 此时回退到上一个仍存活的控件 (例如打开对话框前的那个按钮).
-     */
-    fun forget(requester: FocusRequester) {
-        recent.remove(requester)
-        if (current === requester) current = null
+    /** 开始恢复: 把最后聚焦的控件设为待恢复 (含子区域). */
+    fun arm() {
+        pendingKey = lastKey
+        children.values.forEach { it.arm() }
     }
 
-    /**
-     * 把焦点还给最近一次聚焦的控件. 页面刚重新可见时控件的 canFocus 要等一两帧才生效, 且系统可能
-     * 随后把焦点落到默认控件上, 所以逐帧重试并确认两帧后焦点仍在目标上才结束 (最多约 0.5s).
-     */
-    suspend fun restore() {
-        repeat(30) {
+    /** 放弃恢复 (超时仍没等到该控件, 例如条目已不存在), 避免之后它出现时意外抢焦点. */
+    fun disarm() {
+        pendingKey = null
+        children.values.forEach { it.disarm() }
+    }
+}
+
+/** 当前页面 (路由条目 / 外壳页签) 的焦点记录; 对话框等不在页面内时为 null. */
+val LocalPageFocus = compositionLocalOf<PageFocusState?> { null }
+
+/**
+ * 控件侧: 页面要求恢复的 key 等于本控件的 key 时, 向系统要回焦点.
+ * 懒列表条目的节点可能晚于本效果挂载, 所以逐帧重试几次; 成功后清掉待恢复标记.
+ */
+@Composable
+internal fun PageFocusRestoreEffect(
+    page: PageFocusState?,
+    key: Int,
+    enabled: Boolean,
+    requester: FocusRequester,
+) {
+    val hit = page != null && enabled && page.pendingKey == key
+    LaunchedEffect(hit) {
+        if (!hit || page == null) return@LaunchedEffect
+        repeat(8) {
             androidx.compose.runtime.withFrameNanos { }
-            val target = recent.lastOrNull()
-            val ok = if (target == null) {
-                // 页面还没有任何控件聚焦过 (例如带词搜索时搜索页与结果页同时压栈, 搜索页从未显示过):
-                // 交给页面自己的"初始焦点". 没有就不管, 由系统默认焦点处理.
-                val initial = initialFocus ?: return
-                try { initial() } catch (_: IllegalStateException) { false }
-            } else {
-                try { target.requestFocus() } catch (_: IllegalStateException) { false }
+            if (page.pendingKey != key) return@LaunchedEffect
+            val ok = try {
+                requester.requestFocus()
+            } catch (_: IllegalStateException) {
+                false
             }
             if (ok) {
-                androidx.compose.runtime.withFrameNanos { }
-                androidx.compose.runtime.withFrameNanos { }
-                if (target == null || current === target) return
+                page.pendingKey = null
+                return@LaunchedEffect
             }
         }
     }
 }
-
-/** 当前页面的焦点记忆; 不在路由页面内 (如对话框) 为 null, 此时不登记. */
-val LocalPageFocusMemory = compositionLocalOf<PageFocusMemory?> { null }
 
 /**
  * 页签不可见时把本节点排除出焦点遍历 (TV).
@@ -330,10 +339,11 @@ fun TvFocusable(
     val realFocused by interactionSource.collectIsFocusedAsState()
     val focused = realFocused || forceFocused
     val focusRequester = remember { FocusRequester() }
-    val focusMemory = LocalPageFocusMemory.current
-    DisposableEffect(focusMemory, focusRequester) {
-        onDispose { focusMemory?.forget(focusRequester) }
-    }
+    val pageFocus = LocalPageFocus.current
+    val pageView = LocalView.current
+    @Suppress("DEPRECATION")
+    val pageFocusKey = currentCompositeKeyHash
+    PageFocusRestoreEffect(pageFocus, pageFocusKey, focusEnabled, focusRequester)
     LaunchedEffect(autofocus, autofocusToken) {
         // 只在可见时请求: 隐藏页的 autofocus 不能抢走可见页焦点 (enabled=false 时
         // requestFocus 本身无效, 这里显式跳过, 且 visibility 变化不重触发).
@@ -374,8 +384,8 @@ fun TvFocusable(
                     false
                 }
             }
-            // 登记到页面焦点记忆: 返回本页时恢复焦点 (见 PageFocusMemory).
-            .onFocusChanged { focusMemory?.onFocusChanged(focusRequester, it.isFocused) }
+            // 登记页面最后聚焦的控件: 返回本页时恢复 (见 PageFocusState).
+            .onFocusChanged { if (it.isFocused) pageFocus?.record(pageFocusKey, pageView) }
             .focusable(interactionSource = interactionSource, enabled = focusEnabled)
             .pointerInput(enabled, onTap, onLongPress) {
                 if (!enabled) return@pointerInput
@@ -475,26 +485,25 @@ fun Modifier.tvFocusFrame(radius: Dp = 8.dp, focusScale: Float = 1.06f): Modifie
         animationSpec = tween(durationMillis = 160),
         label = "tv-focus-frame-scale",
     )
-    // 页面焦点记忆: 控件销毁时移除登记 (见 PageFocusMemory.forget).
-    val focusMemory = LocalPageFocusMemory.current
+    // 页面焦点记录 (见 PageFocusState): 原生控件 (Button / FilterChip / clickable 行) 也参与恢复.
+    val pageFocus = LocalPageFocus.current
+    val pageView = LocalView.current
     val requester = remember { FocusRequester() }
-    DisposableEffect(focusMemory, requester) {
-        onDispose { focusMemory?.forget(requester) }
-    }
+    @Suppress("DEPRECATION")
+    val pageFocusKey = currentCompositeKeyHash
+    PageFocusRestoreEffect(pageFocus, pageFocusKey, remote && LocalPageVisible.current, requester)
     if (!remote) return this
     val shape = remember(radius) { RoundedCornerShape(radius) }
     val dark = LocalUboxDarkTheme.current
     val focusFill = if (dark) UBoxColors.FocusFill else UBoxColors.FocusFillLight
     val focusOuter = if (dark) UBoxColors.AccentDeep.copy(alpha = 0.62f) else UBoxColors.AccentDeepLight.copy(alpha = 0.72f)
     val focusInner = UBoxColors.focusStroke(dark)
-    // 页面被盖住时 (TV 路由保活) 排除出焦点遍历, 原生控件靠它 (canFocus 只对紧随其后的控件节点生效).
     return this
-        .pageFocusGuard()
-        // 请求器与焦点回调都在控件自身焦点节点之外, 指向同一节点; 登记用 isFocused (叶子) 保证精确.
+        // 请求器与回调都在控件自身焦点节点之外, 指向同一节点.
         .focusRequester(requester)
         .onFocusChanged {
             focused = it.hasFocus
-            focusMemory?.onFocusChanged(requester, it.isFocused)
+            if (it.isFocused) pageFocus?.record(pageFocusKey, pageView)
         }
         .tvFocusGrow(scale)
         .drawWithContent {
@@ -665,11 +674,12 @@ fun TvButton(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val focusRequester = remember { FocusRequester() }
-    val focusMemory = LocalPageFocusMemory.current
-    DisposableEffect(focusMemory, focusRequester) {
-        onDispose { focusMemory?.forget(focusRequester) }
-    }
     val enabled = onTap != null && LocalPageVisible.current
+    val pageFocus = LocalPageFocus.current
+    val pageView = LocalView.current
+    @Suppress("DEPRECATION")
+    val pageFocusKey = currentCompositeKeyHash
+    PageFocusRestoreEffect(pageFocus, pageFocusKey, enabled, focusRequester)
     LaunchedEffect(autofocus) {
         if (autofocus && enabled) {
             // 懒列表里的条目: 效果可能先于节点挂载执行, 重试几帧, 失败只放弃 (同 TvFocusable).
@@ -692,8 +702,8 @@ fun TvButton(
         modifier = modifier
             .height(height)
             .focusRequester(focusRequester)
-            // 登记到页面焦点记忆: 返回本页时恢复焦点 (Surface 内部的焦点节点在此修饰符之下).
-            .onFocusChanged { focusMemory?.onFocusChanged(focusRequester, it.hasFocus) }
+            // 登记页面最后聚焦的控件 (Surface 内部的焦点节点在此修饰符之下).
+            .onFocusChanged { if (it.hasFocus) pageFocus?.record(pageFocusKey, pageView) }
             .onPreviewKeyEvent { event ->
                 // Surface 原生只处理 OK/DPad enter; 空格键与 TvFocusable 保持等价.
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Spacebar && enabled) {

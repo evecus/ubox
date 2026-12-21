@@ -59,7 +59,6 @@ import com.me.ubox.ui.components.LoadingBox
 import com.me.ubox.ui.components.NetworkImage
 import com.me.ubox.ui.components.TvDialogButton
 import com.me.ubox.ui.components.TvFocusable
-import com.me.ubox.ui.components.pageFocusGuard
 import com.me.ubox.ui.components.VodPoster
 import kotlinx.coroutines.launch
 
@@ -86,7 +85,7 @@ fun BrowseScreen(
     val loading by vm.loading.collectAsStateWithLifecycle()
     val searchMode by vm.searchMode.collectAsStateWithLifecycle()
 
-    var searchText by remember { mutableStateOf("") }
+    var searchText by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
     val searchFocusRequester = remember { FocusRequester() }
@@ -111,7 +110,7 @@ fun BrowseScreen(
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                                 onSearch = { vm.search(searchText) },
                             ),
-                            modifier = Modifier.pageFocusGuard().focusRequester(searchFocusRequester),
+                            modifier = Modifier.focusRequester(searchFocusRequester),
                         )
                     }
                 } else {

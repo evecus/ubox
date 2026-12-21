@@ -52,7 +52,6 @@ import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.NetworkImage
 import com.me.ubox.ui.components.SimpleTopBar
 import com.me.ubox.ui.components.TvFocusable
-import com.me.ubox.ui.components.pageFocusGuard
 
 /**
  * 下载页 (两级):
@@ -82,7 +81,8 @@ fun DownloadScreen(
         }
     }
     val tasks by DownloadStore.tasks.collectAsStateWithLifecycle()
-    var selectedId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    // rememberSaveable: 本地播放后返回, 仍停在原来的任务详情.
+    var selectedId by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
     val selected = selectedId?.let { id -> tasks.firstOrNull { it.id == id } }
 
@@ -123,10 +123,7 @@ fun DownloadScreen(
     }
 
     // TV 返回键: 任务详情先退回列表, 列表再退出页面.
-    // 被上层页面盖住 (正在本地播放) 时不能抢返回键.
-    androidx.activity.compose.BackHandler(
-        enabled = selected != null && remote && com.me.ubox.ui.components.LocalPageVisible.current,
-    ) {
+    androidx.activity.compose.BackHandler(enabled = selected != null && remote) {
         selectedId = null
     }
 }
@@ -147,7 +144,7 @@ private fun StorageBanner(onGrant: () -> Unit) {
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onGrant, modifier = Modifier.pageFocusGuard()) { Text("去授权") }
+        TextButton(onClick = onGrant) { Text("去授权") }
     }
 }
 
@@ -200,7 +197,6 @@ private fun TaskCard(task: DownloadTask, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .pageFocusGuard()
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -235,7 +231,7 @@ private fun TaskCard(task: DownloadTask, onClick: () -> Unit) {
         IconButton(onClick = {
             DownloadService.action(context, DownloadService.ACTION_CANCEL, task.id)
             AppSnackbar.show("已删除下载任务")
-        }, modifier = Modifier.pageFocusGuard()) {
+        }) {
             Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.error)
         }
     }
@@ -258,7 +254,7 @@ private fun TaskDetail(
             val hasFailed = task.episodes.any { it.state == DownloadState.FAILED }
             if (hasFailed) {
                 Text("重试失败", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.pageFocusGuard().clickable(onClick = onRetry).padding(4.dp))
+                    modifier = Modifier.clickable(onClick = onRetry).padding(4.dp))
             }
         }
         LazyColumn(
@@ -283,7 +279,6 @@ private fun EpisodeRow(ep: DownloadEpisode, onPlay: () -> Unit, onConvert: () ->
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .pageFocusGuard()
             .clickable(enabled = canPlay, onClick = onPlay)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -325,7 +320,6 @@ private fun EpisodeRow(ep: DownloadEpisode, onPlay: () -> Unit, onConvert: () ->
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
                 onClick = onConvert,
-                modifier = Modifier.pageFocusGuard(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             ) { Text(if (ep.convertError.isNotEmpty()) "重试转换" else "转 MP4", fontSize = 12.sp) }
         }
