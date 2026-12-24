@@ -782,10 +782,7 @@ internal fun DanmakuLayer(modifier: Modifier = Modifier) {
 @Composable
 internal fun StatusView(
     error: String,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
-    hasNext: Boolean,
-    onNext: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -805,16 +802,8 @@ internal fun StatusView(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row {
-                TvDialogButton(label = "返回", onClick = onBack)
-                if (error.isNotEmpty()) {
-                    TvDialogButton(label = "重试", onClick = onRetry)
-                }
-                if (hasNext) {
-                    TvDialogButton(label = "下一集", onClick = onNext)
-                }
+                Spacer(Modifier.height(8.dp))
+                TvDialogButton(label = "重试", onClick = onRetry)
             }
         }
     }

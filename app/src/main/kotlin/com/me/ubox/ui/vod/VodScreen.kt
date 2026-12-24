@@ -1151,16 +1151,9 @@ private fun FullscreenPlayer(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 24.dp),
                         )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    // 退出走遥控器返回键, 不在这里放"返回"按钮.
-                    Row {
-                        if (error.isNotEmpty()) {
-                            TvDialogButton(label = "重试", onClick = vm::retry)
-                        }
-                        if (hasNext) {
-                            TvDialogButton(label = "下一集", onClick = vm::playNext)
-                        }
+                        Spacer(Modifier.height(8.dp))
+                        // 退出走遥控器返回键, 不在这里放"返回"按钮.
+                        TvDialogButton(label = "重试", onClick = vm::retry)
                     }
                 }
             }

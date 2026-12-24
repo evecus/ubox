@@ -354,10 +354,7 @@ internal fun VodTouchScreen(
                     if (loading || error.isNotEmpty()) {
                         StatusView(
                             error = error,
-                            onBack = if (fullscreen) ({ ui.fullscreen = false }) else onBack,
                             onRetry = vm::retry,
-                            hasNext = hasNext,
-                            onNext = vm::playNext,
                         )
                     }
 
