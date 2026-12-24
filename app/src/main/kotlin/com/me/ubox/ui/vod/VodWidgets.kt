@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Download
@@ -177,6 +178,7 @@ internal fun VodInfoCard(
     onToggleFav: () -> Unit,
     onSwitchMenu: () -> Unit,
     onDownloadClick: () -> Unit,
+    onCastClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (compact) {
@@ -211,6 +213,7 @@ internal fun VodInfoCard(
             onToggleFav = onToggleFav,
             onSwitchMenu = onSwitchMenu,
             onDownloadClick = onDownloadClick,
+            onCastClick = onCastClick,
         )
         val actor = JsonUtil.optStringOrNull(vod, "vod_actor").orEmpty()
         if (actor.isNotEmpty()) {
@@ -236,7 +239,7 @@ internal fun VodInfoCard(
     }
 }
 
-/** 收藏 / 换源 / 下载 三个操作按钮. */
+/** 收藏 / 换源 / 下载 / 投屏 四个操作按钮. */
 @Composable
 internal fun ActionRow(
     fav: Boolean,
@@ -244,29 +247,45 @@ internal fun ActionRow(
     onToggleFav: () -> Unit,
     onSwitchMenu: () -> Unit,
     onDownloadClick: () -> Unit,
+    onCastClick: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OpButton(
-            modifier = Modifier.weight(1f),
-            label = if (fav) "已收藏" else "收藏",
-            icon = if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            selected = fav,
-            onClick = onToggleFav,
-        )
-        OpButton(
-            modifier = Modifier.weight(1f),
-            label = if (switching) "换源中…" else "换源",
-            icon = Icons.Filled.SwapHoriz,
-            selected = false,
-            onClick = { if (!switching) onSwitchMenu() },
-        )
-        OpButton(
-            modifier = Modifier.weight(1f),
-            label = "下载",
-            icon = Icons.Filled.Download,
-            selected = false,
-            onClick = onDownloadClick,
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // 平板右栏较窄时, 图标与文字改为上下排列, 否则四个按钮放不下.
+        val stacked = maxWidth < 320.dp
+        Row(horizontalArrangement = Arrangement.spacedBy(if (stacked) 6.dp else 8.dp)) {
+            OpButton(
+                modifier = Modifier.weight(1f),
+                label = if (fav) "已收藏" else "收藏",
+                icon = if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                selected = fav,
+                stacked = stacked,
+                onClick = onToggleFav,
+            )
+            OpButton(
+                modifier = Modifier.weight(1f),
+                label = if (switching) "换源中" else "换源",
+                icon = Icons.Filled.SwapHoriz,
+                selected = false,
+                stacked = stacked,
+                onClick = { if (!switching) onSwitchMenu() },
+            )
+            OpButton(
+                modifier = Modifier.weight(1f),
+                label = "下载",
+                icon = Icons.Filled.Download,
+                selected = false,
+                stacked = stacked,
+                onClick = onDownloadClick,
+            )
+            OpButton(
+                modifier = Modifier.weight(1f),
+                label = "投屏",
+                icon = Icons.Filled.Cast,
+                selected = false,
+                stacked = stacked,
+                onClick = onCastClick,
+            )
+        }
     }
 }
 
@@ -276,34 +295,28 @@ private fun OpButton(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    stacked: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(18.dp),
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val container = modifier
+        .height(if (stacked) 48.dp else 40.dp)
+        .clip(RoundedCornerShape(8.dp))
+        .background(
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            else MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            maxLines = 1,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
+        .clickable(onClick = onClick)
+        .padding(horizontal = 2.dp)
+    val content: @Composable () -> Unit = {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        if (!stacked) Spacer(Modifier.width(4.dp))
+        Text(text = label, fontSize = if (stacked) 12.sp else 14.sp, maxLines = 1, color = tint)
+    }
+    if (stacked) {
+        Column(container, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { content() }
+    } else {
+        Row(container, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { content() }
     }
 }
 

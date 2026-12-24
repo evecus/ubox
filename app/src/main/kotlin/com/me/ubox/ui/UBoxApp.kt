@@ -64,6 +64,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.me.ubox.TvMode
+import com.me.ubox.cast.CastReceiver
 import com.me.ubox.ui.components.LocalPageFocus
 import com.me.ubox.ui.components.LocalPageVisible
 import com.me.ubox.ui.components.PageFocusState
@@ -82,6 +83,16 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 TvMode.isTV.collect { applyOrientation(it) }
+            }
+        }
+        // 被投屏: 仅 TV 模式 (遥控器), 且 App 在前台时可被发现.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    TvMode.isRemote.collect { if (it) CastReceiver.start() else CastReceiver.stop() }
+                } finally {
+                    CastReceiver.stop()
+                }
             }
         }
         setContent {
@@ -202,6 +213,9 @@ sealed class Route {
     /** 下载页: 独立页面, 不带导航栏 (同收藏页). */
     data object Download : Route()
 
+    /** TV 被投屏播放页 (收到投屏时自动打开). */
+    data object Cast : Route()
+
     /** 片库页: PandaTv 5 分类频道 (剧集/电影/综艺/动漫/纪录片), 独立页面, 不带导航栏. */
     data object Library : Route()
 
@@ -288,6 +302,16 @@ fun UBoxApp() {
     val shellTab by AppShell.tabIndex.collectAsStateWithLifecycle()
     LaunchedEffect(shellTab) {
         if (backStack.last() is Route.Live) backStack.removeAt(backStack.size - 1)
+    }
+    // 收到投屏: 打开投屏页. 先移除点播 / 直播页 (出栈即释放它们的播放器, 不会两路声音).
+    val casting by CastReceiver.current.collectAsStateWithLifecycle()
+    LaunchedEffect(casting != null) {
+        if (casting == null) {
+            backStack.removeAll { it is Route.Cast }
+        } else if (backStack.last() !is Route.Cast) {
+            backStack.removeAll { it is Route.Cast || it is Route.Vod || it is Route.Live }
+            backStack.add(Route.Cast)
+        }
     }
     Box(modifier = Modifier.fillMaxSize()) {
         val route = backStack.last()
@@ -446,6 +470,10 @@ fun UBoxApp() {
                     ))
                 },
             )
+        }
+
+        Route.Cast -> RouteOwned {
+            com.me.ubox.ui.cast.CastPlayScreen()
         }
 
         Route.Library -> RouteOwned {

@@ -92,6 +92,7 @@ import com.me.ubox.TvMode
 import com.me.ubox.data.PlayUrl
 import com.me.ubox.data.Site
 import com.me.ubox.ui.AppSnackbar
+import com.me.ubox.ui.cast.CastDialog
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
 import com.me.ubox.ui.components.KeepScreenOnEffect
 import com.me.ubox.ui.components.resolutionText
@@ -186,6 +187,7 @@ fun VodScreen(
     var showEpisodes by remember { mutableStateOf(false) }
     var showSwitchMenu by remember { mutableStateOf(false) }
     var showDownload by remember { mutableStateOf(false) }
+    var showCast by remember { mutableStateOf(false) }
     val anyDialog = showSpeed || showScale || showSkip || showDanmuSetting ||
         showDanmuSearch || showEpisodes || showSwitchMenu
 
@@ -311,6 +313,9 @@ fun VodScreen(
             onDanmuSearch = { showDanmuSearch = true },
             onSwitchMenu = { showSwitchMenu = true },
             onDownloadMenu = { showDownload = true },
+            onCast = {
+                if (vm.isLocalMode) AppSnackbar.show("本地下载的视频暂不支持投屏") else showCast = true
+            },
         )
     }
 
@@ -412,6 +417,18 @@ fun VodScreen(
                 vm.switchSource(target) { k, id, name -> onSwitchSite(k, id, name) }
             },
             onDismiss = { showSwitchMenu = false },
+        )
+    }
+    // 投屏只在手机 / 平板上提供.
+    if (showCast && !remote) {
+        CastDialog(
+            media = vm::castMedia,
+            onCasted = { device ->
+                showCast = false
+                vm.pause()
+                AppSnackbar.show("已投屏到 $device")
+            },
+            onDismiss = { showCast = false },
         )
     }
     if (showDownload) {

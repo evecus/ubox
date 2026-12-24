@@ -90,6 +90,7 @@ internal fun VodTouchScreen(
     onDanmuSearch: () -> Unit,
     onSwitchMenu: () -> Unit,
     onDownloadMenu: () -> Unit,
+    onCast: () -> Unit,
 ) {
     val detailLoading by vm.detailLoading.collectAsStateWithLifecycle()
     val detailError by vm.detailError.collectAsStateWithLifecycle()
@@ -433,6 +434,7 @@ internal fun VodTouchScreen(
                                 onToggleFav = vm::toggleFav,
                                 onSwitchMenu = onSwitchMenu,
                                 onDownloadClick = onDownloadMenu,
+                                onCastClick = onCast,
                             )
                             Spacer(Modifier.height(8.dp))
                             ToolRow(
@@ -491,6 +493,7 @@ internal fun VodTouchScreen(
                             onToggleFav = vm::toggleFav,
                             onSwitchMenu = onSwitchMenu,
                             onDownloadClick = onDownloadMenu,
+                            onCastClick = onCast,
                         )
                         Spacer(Modifier.height(8.dp))
                         ToolRow(

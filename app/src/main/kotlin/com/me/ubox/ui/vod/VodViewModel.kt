@@ -2,6 +2,7 @@ package com.me.ubox.ui.vod
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.me.ubox.cast.CastMedia
 import com.me.ubox.data.FavoriteItem
 import com.me.ubox.data.Favorites
 import com.me.ubox.data.History
@@ -375,6 +376,8 @@ class VodViewModel(
             _error.value = "没有可播放的地址"
             return
         }
+        // 换集期间清掉旧地址, 避免投屏投出上一集.
+        currentRequest = null
         _loading.value = true
         _error.value = ""
         startSkipApplied = false
@@ -677,6 +680,22 @@ class VodViewModel(
                 else -> Unit
             }
         }
+    }
+
+    // ================= 投屏 =================
+
+    /** 当前这一集的投屏内容; 还没解析出地址时返回 null. */
+    fun castMedia(): CastMedia? {
+        val request = currentRequest ?: return null
+        if (isLocalMode || _error.value.isNotEmpty()) return null
+        return CastMedia(
+            url = request.url,
+            title = "$title · ${epName()}",
+            headers = request.headers,
+            mimeType = request.mimeType,
+            // 还没起播时沿用续播位置.
+            startMs = engine.currentPosition.takeIf { it > 0 } ?: request.startMs,
+        )
     }
 
     // ================= 收藏 / 换源 =================

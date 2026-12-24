@@ -74,7 +74,12 @@ class ControlServer : NanoHTTPD {
         return try {
             when {
                 uri == "/proxy" -> serveProxy(session)
-                uri.startsWith("/file/") -> serveFile(uri.substring(6))
+                uri.startsWith("/file/") ->
+                    if (FileAccess.isLocalClient(session.remoteIpAddress)) {
+                        serveFile(uri.substring(6))
+                    } else {
+                        newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain", "Forbidden")
+                    }
                 else -> newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not Found")
             }
         } catch (th: Throwable) {
@@ -142,12 +147,13 @@ class ControlServer : NanoHTTPD {
     private fun serveFile(path: String): Response {
         try {
             val root = android.os.Environment.getExternalStorageDirectory().absolutePath
-            val file = File(root, path)
+            val file = FileAccess.resolve(root, path)
+                ?: return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain", "Forbidden")
             if (file.exists()) {
                 if (file.isFile) {
                     return newChunkedResponse(Response.Status.OK, "application/octet-stream", FileInputStream(file))
                 } else {
-                    return newFixedLengthResponse(Response.Status.OK, "text/plain", fileList(root, path))
+                    return newFixedLengthResponse(Response.Status.OK, "text/plain", File(root).canonicalPath.let { fileList(it, file.path.removePrefix(it)) })
                 }
             }
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "File $file not found!")

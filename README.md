@@ -60,6 +60,17 @@ extension-based filtering would kill every source.
 首页 (源选择 + 推荐 + 分类入口) → 全站搜索 / 分类浏览 → 详情页 (选集 / 收藏 / 换源) → 播放页
 (续播 / 下集 / headers proxy:// 与 jx 化解析). 直播 (m3u/txt/json 源, 分组/频道/线路, 自动换源).
 
+## 投屏 (DLNA)
+
+- **投屏 (手机 / 平板)**: 点播页 "下载" 右侧的 "投屏" 按钮 → 搜索局域网设备 → 点选即投, 带当前进度续播.
+- **被投屏 (仅 TV 模式)**: App 在前台时可被局域网发现 (名称 `UBox <型号> (xxxx)`), 收到投屏自动全屏播放;
+  OK 播放/暂停, 左右快退快进, 返回结束.
+- 协议为标准 DLNA (`com.me.ubox.cast`), 可投到其它 DLNA 电视, 其它 App 也可投到 UBox TV.
+  请求头 (UA/Referer 等) 只在 UBox → UBox 时传递.
+- 走本机代理的片源由手机中转, 投屏期间手机需停留在播放页.
+- 局域网内任何设备都能向 TV 端投屏 (DLNA 协议没有鉴权).
+- 本地服务 (9978) 的 `/file/` 路由只允许本机访问 (`FileAccess`); 其它设备用 `clan://<本机IP>/` 读取文件不再可用.
+
 ## Run
 
 仓库根即 Android 工程根 (settings.gradle / app / crawler / quickjs 均在根下).
