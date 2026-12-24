@@ -12,6 +12,7 @@ object UrlHistory {
 
     const val KIND_CONFIG = "config"
     const val KIND_LIVE = "live"
+    const val KIND_API = "api"
 
     private const val MAX_ENTRIES = 30
     /** 超长内容 (直接粘贴的配置 JSON) 不记录, 避免撑大 prefs. */

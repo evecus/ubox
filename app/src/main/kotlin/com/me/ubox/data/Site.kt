@@ -39,12 +39,12 @@ class Site(
 ) {
 
     /**
-     * 引擎 (SpiderLoader) 实际支持的源: type 0/4 = jar/csp, type 3 = js 或 csp_.
+     * 引擎 (SpiderLoader) 实际支持的源: type 0/4 = jar/csp, type 3 = js 或 csp_, type 5 = 采集站 CMS API.
      * 与原版 ApiConfig.getCSP 一致: 不按 type 卡死, 只要 api 非空即可路由.
      * type 1 (xml 聚合) 与 .py 源引擎不支持, 不算可用源.
      */
     val isRealSource: Boolean
-        get() = (type == 0 || type == 3 || type == 4) && api.isNotEmpty() && !api.contains(".py")
+        get() = (type == 0 || type == 3 || type == 4 || type == 5) && api.isNotEmpty() && !api.contains(".py")
 
     /** 需要主 jar (config.spider) 才能工作的 csp_ 源之外的源 (自带 jar 或 js). */
     val needsMainJar: Boolean

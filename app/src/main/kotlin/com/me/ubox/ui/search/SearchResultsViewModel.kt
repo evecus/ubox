@@ -65,9 +65,9 @@ class SearchResultsViewModel(
      * 否则用套用了站源过滤的源列表.
      */
     private fun resolveSites(): List<Site> {
-        val all = ConfigStore.loaded.value?.sites?.filter { it.isRealSource } ?: emptyList()
+        val all = ConfigStore.searchableSites()
         return searchSiteKey?.let { key -> all.filter { it.key == key } }
-            ?: com.me.ubox.data.SiteFilter.apply(all)
+            ?: all
     }
 
     /** 当前搜索协程 (进入详情页时用于停止搜索). */

@@ -123,9 +123,15 @@ fun SettingsScreen() {
     var liveNameInput by remember {
         mutableStateOf(com.me.ubox.data.UrlHistory.nameOf(com.me.ubox.data.UrlHistory.KIND_LIVE, LiveStore.liveUrl.value))
     }
-    // 点播/直播配置弹窗
+    // 点播/直播/采集站配置弹窗
     var showVodDialog by remember { mutableStateOf(false) }
     var showLiveDialog by remember { mutableStateOf(false) }
+    var showApiDialog by remember { mutableStateOf(false) }
+    var apiUrlInput by remember { mutableStateOf(com.me.ubox.data.ApiSourceStore.url.value) }
+    val apiUrlNow by com.me.ubox.data.ApiSourceStore.url.collectAsStateWithLifecycle()
+    val apiEnabled by com.me.ubox.data.ApiSourceStore.enabled.collectAsStateWithLifecycle()
+    val apiSites by com.me.ubox.data.ApiSourceStore.sites.collectAsStateWithLifecycle()
+    LaunchedEffect(apiUrlNow) { apiUrlInput = apiUrlNow }
     // 历史弹窗: null = 关闭, 否则为 UrlHistory.KIND_*
     var historyKind by remember { mutableStateOf<String?>(null) }
     // "点播源"弹窗: 当前点播配置自带的直播源列表
@@ -389,6 +395,34 @@ fun SettingsScreen() {
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showLiveDialog = true },
+        )
+    }
+
+    // ---------------- 采集站 ----------------
+    val apiSection: @Composable () -> Unit = {
+        SectionHeader("采集站")
+        Spacer(Modifier.height(6.dp))
+        ListItem(
+            headlineContent = { Text("采集站配置") },
+            supportingContent = {
+                Text(
+                    apiUrlNow.trim().let { u ->
+                        if (u.isEmpty()) "未设置 (导入 JSON 链接)"
+                        else "${apiSites.size} 个采集站 · ${com.me.ubox.data.UrlHistory.displayOf(com.me.ubox.data.UrlHistory.KIND_API, u)}"
+                    },
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.clickableSetting { showApiDialog = true },
+        )
+        SwitchRow(
+            title = "搜索时启用采集站",
+            checked = apiEnabled,
+            onCheckedChange = { com.me.ubox.data.ApiSourceStore.setEnabled(it) },
         )
     }
 
@@ -680,6 +714,8 @@ fun SettingsScreen() {
             divider()
             liveSection()
             divider()
+            apiSection()
+            divider()
             cacheSection()
             divider()
             homeSection()
@@ -720,6 +756,30 @@ fun SettingsScreen() {
             onDismiss = { showLiveDialog = false },
         )
     }
+    if (showApiDialog) {
+        ApiSourceDialog(
+            urlInput = apiUrlInput,
+            onUrlInput = { apiUrlInput = it },
+            busy = busy,
+            onSave = {
+                scope.launch {
+                    busy = true
+                    val (_, msg) = com.me.ubox.data.ApiSourceStore.applyInput(apiUrlInput)
+                    busy = false
+                    say(msg)
+                }
+            },
+            onClear = {
+                scope.launch {
+                    com.me.ubox.data.ApiSourceStore.clear()
+                    apiUrlInput = ""
+                    say("采集站配置已清除")
+                }
+            },
+            onHistory = { historyKind = com.me.ubox.data.UrlHistory.KIND_API },
+            onDismiss = { showApiDialog = false },
+        )
+    }
     if (showVodLives) {
         VodLivesDialog(
             lives = ConfigStore.loaded.value?.lives ?: emptyList(),
@@ -737,12 +797,16 @@ fun SettingsScreen() {
             kind = kind,
             onPick = { v ->
                 val name = com.me.ubox.data.UrlHistory.nameOf(kind, v)
-                if (kind == com.me.ubox.data.UrlHistory.KIND_CONFIG) {
-                    urlInput = v
-                    nameInput = name
-                } else {
-                    liveUrlInput = v
-                    liveNameInput = name
+                when (kind) {
+                    com.me.ubox.data.UrlHistory.KIND_CONFIG -> {
+                        urlInput = v
+                        nameInput = name
+                    }
+                    com.me.ubox.data.UrlHistory.KIND_LIVE -> {
+                        liveUrlInput = v
+                        liveNameInput = name
+                    }
+                    com.me.ubox.data.UrlHistory.KIND_API -> apiUrlInput = v
                 }
                 historyKind = null
             },
@@ -1054,6 +1118,86 @@ private fun LiveConfigDialog(
                         label = "点播源",
                         onClick = onVodLives,
                     )
+                }
+            }
+        },
+        confirmButton = { TvDialogButton("关闭", onDismiss) },
+    )
+
+    if (remoteMode) {
+        LaunchedEffect(Unit) {
+            repeat(8) {
+                androidx.compose.runtime.withFrameNanos { }
+                val ok = try {
+                    focusRequester.requestFocus()
+                    true
+                } catch (_: IllegalStateException) {
+                    false
+                }
+                if (ok) return@LaunchedEffect
+            }
+        }
+    }
+}
+
+/** 采集站配置弹窗: 导入 {key,name,api} JSON 链接 (或直接粘贴 JSON), 历史 / 清除. */
+@Composable
+private fun ApiSourceDialog(
+    urlInput: String,
+    onUrlInput: (String) -> Unit,
+    busy: Boolean,
+    onSave: () -> Unit,
+    onClear: () -> Unit,
+    onHistory: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val remoteMode by TvMode.isRemote.collectAsStateWithLifecycle()
+    val inputState = rememberTvInputState()
+    val focusRequester = remember { FocusRequester() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("采集站配置") },
+        text = {
+            Column {
+                Text(
+                    "导入采集站 JSON 链接（如 https://f.166001.xyz/api_source.json），开启下方开关后搜索时会并行搜索这些采集站。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = onUrlInput,
+                    placeholder = { Text("采集站 JSON 地址 / JSON 文本") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (busy) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.width(18.dp).height(18.dp),
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (remoteMode) inputState.close()
+                        onSave()
+                    }),
+                    readOnly = remoteMode && !inputState.editing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pageFocusGuard()
+                        .focusRequester(focusRequester)
+                        .then(if (remoteMode) Modifier.tvConfirmKeyboard(inputState) else Modifier),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    SettingsActionButton(label = "保存", filled = true, enabled = !busy, onClick = onSave)
+                    Spacer(Modifier.width(8.dp))
+                    SettingsActionButton(label = "历史", enabled = !busy, onClick = onHistory)
+                    Spacer(Modifier.width(8.dp))
+                    SettingsActionButton(label = "清除", enabled = !busy, onClick = onClear)
                 }
             }
         },

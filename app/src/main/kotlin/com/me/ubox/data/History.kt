@@ -118,8 +118,5 @@ object History {
         prefs.edit().remove(PREF_KEY).apply()
     }
 
-    fun siteOf(siteKey: String): Site? {
-        val loaded = ConfigStore.loaded.value ?: return null
-        return loaded.sites.firstOrNull { it.key == siteKey }
-    }
+    fun siteOf(siteKey: String): Site? = ConfigStore.siteOf(siteKey)
 }

@@ -23,6 +23,7 @@ object ConfigCache {
 
     const val KIND_TVBOX = "tvbox"
     const val KIND_LIVE = "live"
+    const val KIND_API = "api"
 
     private const val PREF_ENABLED = "cache_config_enabled"
 

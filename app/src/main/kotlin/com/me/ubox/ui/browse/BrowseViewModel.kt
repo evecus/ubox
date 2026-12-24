@@ -45,7 +45,7 @@ class BrowseViewModel(
     private var homeFetched = false
 
     init {
-        _site.value = ConfigStore.loaded.value?.sites?.firstOrNull { it.key == siteKey }
+        _site.value = ConfigStore.siteOf(siteKey)
         // 并行启动 (对照 Flutter initState: _bootstrapClasses() 与 _reload() 均 unawaited);
         // 串行执行会让首页 home 请求双倍耗时 (先拉分类再拉内容).
         viewModelScope.launch { bootstrapClasses() }

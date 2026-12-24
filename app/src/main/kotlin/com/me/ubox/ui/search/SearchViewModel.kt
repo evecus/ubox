@@ -42,10 +42,17 @@ class SearchViewModel : ViewModel() {
     private var suggestJob: Job? = null
 
     init {
-        _sites.value = ConfigStore.visibleSites()
+        _sites.value = ConfigStore.searchableSites()
         viewModelScope.launch {
             // 设置里改了站源黑名单后, 搜索页的源数量/源选择同步刷新.
-            com.me.ubox.data.SiteFilter.keywords.collect { _sites.value = ConfigStore.visibleSites() }
+            com.me.ubox.data.SiteFilter.keywords.collect { _sites.value = ConfigStore.searchableSites() }
+        }
+        viewModelScope.launch {
+            // 采集站开关 / 配置变化时同步刷新搜索源列表.
+            com.me.ubox.data.ApiSourceStore.enabled.collect { _sites.value = ConfigStore.searchableSites() }
+        }
+        viewModelScope.launch {
+            com.me.ubox.data.ApiSourceStore.sites.collect { _sites.value = ConfigStore.searchableSites() }
         }
         viewModelScope.launch {
             val names = DoubanHot.fetch().map { it.name }.filter { it.isNotEmpty() }.take(20)

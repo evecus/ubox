@@ -10,6 +10,8 @@ object SpiderLoader {
     const val TYPE_JAR = 0
     const val TYPE_JS = 3
     const val TYPE_XPATH = 4
+    /** 苹果 CMS V10 采集站通用爬虫（api 为采集接口基址，由 CmsApiSpider 处理） */
+    const val TYPE_CMS = 5
 
     private val siteTypes = ConcurrentHashMap<String, Int>()
     private val siteInfos = ConcurrentHashMap<String, JSONObject>()
@@ -67,6 +69,26 @@ object SpiderLoader {
         // → 空串 → 首页空白; 预加载期间 init 失败 (空 ext) 也会白白留下错误日志.
     }
 
+    /**
+     * 单独更新采集站虚拟源 (type=5), 不影响已登记的点播站点与 classLoader.
+     * 采集站爬虫无网络初始化, 因此不预热.
+     */
+    fun setCmsSites(sites: List<JSONObject>) {
+        synchronized(lock) {
+            val old = siteTypes.filter { it.value == TYPE_CMS }.keys.toList()
+            for (k in old) {
+                siteTypes.remove(k)
+                siteInfos.remove(k)
+            }
+            for (site in sites) {
+                val key = site.optString("key")
+                if (key.isEmpty()) continue
+                siteInfos[key] = site
+                siteTypes[key] = TYPE_CMS
+            }
+        }
+    }
+
     private val keyLocks = ConcurrentHashMap<String, Any>()
 
     @Volatile
@@ -80,6 +102,7 @@ object SpiderLoader {
         Thread {
             for (key in keys) {
                 if (gen != warmGeneration) return@Thread
+                if (siteTypes[key] == TYPE_CMS) continue
                 try {
                     getSpider(key)
                 } catch (th: Throwable) {
@@ -106,6 +129,13 @@ object SpiderLoader {
         val api = info.optString("api")
         val ext = info.optString("ext")
         val jar = info.optString("jar")
+        // 采集站虚拟源交给通用 CMS 爬虫 (api 是 HTTP 采集接口, 不是类名也不是 JS 文件)
+        if (siteTypes[siteKey] == TYPE_CMS) {
+            return CmsApiSpider().apply {
+                initCms(api, ext)
+                this.siteKey = siteKey
+            }
+        }
         // 路由规则对照原版 ApiConfig.getCSP: 只看 api 后缀, 不按 type 卡死.
         // type 3 的站点 api 既可能是 .js (js 爬虫) 也可能是 csp_XXX (主 jar 内的类),
         // 以前把所有 type 3 都丢给 jsLoader 会导致 csp_ 站点全部变成死源.

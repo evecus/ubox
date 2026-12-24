@@ -64,6 +64,21 @@ object EngineClient {
         }
     }
 
+    /** 同步登记采集站虚拟源 (type=5), 仅内存站点表操作; 供 Application 启动恢复使用. */
+    fun registerCmsSites(sites: List<JSONObject>) {
+        SpiderLoader.setCmsSites(sites)
+    }
+
+    /** 单独更新采集站虚拟源 (type=5), 不影响已加载的点播站点. */
+    suspend fun loadCmsSites(sites: List<JSONObject>): Boolean = withContext(runner) {
+        try {
+            registerCmsSites(sites)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /**
      * 加载主 spider jar. 返回空串表示成功, 非空为失败原因 (透传给用户).
      * 同步加载: 调用方先 await 本方法再 loadSites, 异步会让 setConfig 抢在

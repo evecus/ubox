@@ -55,8 +55,7 @@ class VodViewModel(
     /** 本地播放模式: 播放已下载到本地的视频. */
     val isLocalMode: Boolean get() = localPath.isNotEmpty()
 
-    private val site: Site? =
-        com.me.ubox.data.ConfigStore.loaded.value?.sites?.firstOrNull { it.key == siteKey }
+    private val site: Site? = com.me.ubox.data.ConfigStore.siteOf(siteKey)
 
     // ---------------------------------------------------------------- 详情
 
@@ -702,11 +701,9 @@ class VodViewModel(
         }
     }
 
-    /** 换源候选: 除当前站点外的可用源. */
-    fun switchCandidates(): List<Site> {
-        val loaded = com.me.ubox.data.ConfigStore.loaded.value ?: return emptyList()
-        return SiteFilter.apply(loaded.sites.filter { it.isRealSource }).filter { it.key != siteKey }
-    }
+    /** 换源候选: 除当前站点外的可用源 (点播配置源 + 采集站虚拟源). */
+    fun switchCandidates(): List<Site> =
+        com.me.ubox.data.ConfigStore.searchableSites().filter { it.key != siteKey }
 
     /** 换源: 在目标源搜索同名影片, 精确命中才回调. */
     fun switchSource(target: Site, onMatched: (String, String, String) -> Unit) {

@@ -534,9 +534,23 @@ object ConfigStore {
     private const val PREF_URL = "configUrl"
     private const val PREF_LINES = "configLines"
 
-    /** 可用源 (引擎支持) 套用"站源过滤"后的列表: 首页站源选择 / 搜索 / 换源共用. */
+    /** 可用源 (引擎支持) 套用"站源过滤"后的列表: 首页站源选择 / 换源共用. */
     fun visibleSites(): List<Site> =
         SiteFilter.apply(loaded.value?.sites?.filter { it.isRealSource } ?: emptyList())
+
+    /** 按 key 反查站点: 点播配置源 + 采集站虚拟源 (详情/播放/收藏/历史共用). */
+    fun siteOf(key: String): Site? =
+        loaded.value?.sites?.firstOrNull { it.key == key }
+            ?: ApiSourceStore.sites.value.firstOrNull { it.key == key }
+
+    /**
+     * 搜索可用源: 点播配置源 +（独立开关开启时）采集站虚拟源。
+     * 两者都套用用户站源黑名单，采集站不带任何默认过滤规则。
+     */
+    fun searchableSites(): List<Site> {
+        val base = loaded.value?.sites?.filter { it.isRealSource } ?: emptyList()
+        return SiteFilter.apply(base + ApiSourceStore.activeSites())
+    }
 
     fun markLoaded(config: Config?) {
         _loaded.value = config
@@ -571,6 +585,8 @@ object ConfigStore {
                 config.lineSource = config.url
             }
             val ok = config.apply()
+            // setConfig 会清空引擎站点表, 重新登记采集站虚拟源
+            EngineClient.loadCmsSites(ApiSourceStore.sites.value.map { it.toJson() })
             if (!ok) {
                 if (config.jarError.isNotEmpty()) {
                     return Pair(false, "${config.jarError}\ncsp 源不可用")

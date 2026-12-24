@@ -64,9 +64,6 @@ class HomeViewModel : ViewModel() {
     private val _bootLoading = MutableStateFlow(false)
     val bootLoading: StateFlow<Boolean> = _bootLoading.asStateFlow()
 
-    private val _bootError = MutableStateFlow("")
-    val bootError: StateFlow<String> = _bootError.asStateFlow()
-
     /** 面向用户的一次性消息 (SnackBar). */
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -81,7 +78,8 @@ class HomeViewModel : ViewModel() {
     private var loadedConfigUrl: String? = null
     private var started = false
 
-    val hasConfig: Boolean
+    /** 是否配置了点播源 (仅控制站源切换入口; 首页豆瓣热播不依赖点播源). */
+    val hasSites: Boolean
         get() = ConfigStore.loaded.value != null &&
             ConfigStore.loaded.value!!.sites.any { it.isRealSource }
 
@@ -98,7 +96,7 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch {
             // 站源黑名单变化 → 重新解析首页源 (当前源被屏蔽时切到第一个未屏蔽的源).
             SiteFilter.keywords.collect {
-                if (started && hasConfig) onConfigChanged(first = false)
+                if (started && hasSites) onConfigChanged(first = false)
             }
         }
         viewModelScope.launch {
@@ -114,8 +112,15 @@ class HomeViewModel : ViewModel() {
     }
 
     private suspend fun onConfigChanged(first: Boolean) {
-        if (!hasConfig) {
-            bootstrap()
+        if (!hasSites) {
+            // 无点播源时首页仍可用: 豆瓣热播 (homeRec=0) / 观看历史 (homeRec=2) 不依赖站源,
+            // 采集站虚拟源只参与搜索, 不冒充首页站源. 不弹"请导入 TVBox 配置"引导.
+            _site.value = null
+            loadedConfigUrl = null
+            _tabs.value = listOf(HomeTab("my0", "主页"))
+            _selectedTab.value = 0
+            _tabStates.value = emptyMap()
+            reloadHomeTab()
             return
         }
         val configUrl = ConfigStore.loaded.value!!.url
@@ -137,27 +142,18 @@ class HomeViewModel : ViewModel() {
         }
     }
 
-    private suspend fun bootstrap() {
-        if (_bootLoading.value || ConfigStore.loaded.value != null) return
-        val url = ConfigStore.loadUrl()
-        if (url.isEmpty()) {
-            _bootError.value = "请先在\"设置\"导入 TVBox 配置"
-            return
-        }
-        _bootLoading.value = true
-        _bootError.value = ""
-        val (ok, msg) = ConfigStore.applyInput(url, useCache = true)
-        _bootLoading.value = false
-        if (!ok) _bootError.value = msg
-    }
-
     // ---------------------------------------------------------------- 数据加载
 
     private suspend fun loadHomeContent() {
-        val site = _site.value ?: return
+        val site = _site.value
         _tabs.value = listOf(HomeTab("my0", "主页"))
         _selectedTab.value = 0
         _tabStates.value = emptyMap()
+        if (site == null) {
+            // 无点播源: 只加载不依赖站源的"主页" Tab (豆瓣热播 / 观看历史).
+            reloadHomeTab()
+            return
+        }
 
         // 豆瓣热播 / 观看历史 与站点 homeContent 无关 (原版 UserFragment 独立加载),
         // 不能排在 home 之后: home 慢/失败时, 热播也跟着白屏. 站点推荐(1)才依赖 home 结果.
@@ -209,7 +205,7 @@ class HomeViewModel : ViewModel() {
 
     /** "主页" Tab: 按 HomePrefs.homeRec 取数. */
     private suspend fun reloadHomeTab() {
-        val site = _site.value ?: return
+        val site = _site.value
         val st = _tabStates.value["my0"] ?: HomeTabState()
         if (st.loading) return
         updateTab("my0") { it.copy(loading = true, error = "") }
@@ -230,10 +226,11 @@ class HomeViewModel : ViewModel() {
         }
     }
 
-    private suspend fun fetchHomeRecItems(site: Site): List<VodItem> {
+    private suspend fun fetchHomeRecItems(site: Site?): List<VodItem> {
         return when (HomePrefs.homeRec) {
             1 -> {
                 // 站点推荐: homeContent 的 list (对照原版 UserFragment homeSourceRec).
+                if (site == null) return emptyList()
                 val json = homeCache[site.key] ?: SpiderData.home(site.key, true)
                 vodList(json.opt("list"), site.key)
             }
@@ -252,10 +249,11 @@ class HomeViewModel : ViewModel() {
                     .filter { it.name.isNotEmpty() }
             }
             else -> {
-                // 豆瓣热播: 直连豆瓣 (对照原版 UserFragment.setDouBanData);
+                // 豆瓣热播: 直连豆瓣 (对照原版 UserFragment.setDouBanData), 不依赖点播源;
                 // 失败回退 spider.homeVideoContent (对照 SourceViewModel.getHomeRecList).
                 val hot = DoubanHot.fetch()
                 if (hot.isNotEmpty()) return hot
+                if (site == null) return emptyList()
                 val json = SpiderData.homeVod(site.key)
                 val vod = vodList(json.opt("list"), site.key)
                 if (vod.isNotEmpty()) return vod
@@ -322,8 +320,8 @@ class HomeViewModel : ViewModel() {
     }
 
     fun retryHomeContent() {
-        val site = _site.value ?: return
-        synchronized(homeCache) { homeCache.remove(site.key) }
+        val site = _site.value
+        if (site != null) synchronized(homeCache) { homeCache.remove(site.key) }
         viewModelScope.launch { loadHomeContent() }
     }
 
