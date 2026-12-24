@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,6 +92,7 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenLive: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
     vm: HomeViewModel = viewModel(),
 ) {
@@ -164,6 +166,7 @@ fun HomeScreen(
             onHistoryClick = onOpenHistory,
             onLiveClick = onOpenLive,
             onDownloadsClick = onOpenDownloads,
+            onLibraryClick = onOpenLibrary,
             onOpenSettings = onOpenSettings,
         )
         HomeTabBar(
@@ -261,6 +264,7 @@ private fun HomeTopBar(
     onHistoryClick: () -> Unit,
     onLiveClick: () -> Unit,
     onDownloadsClick: () -> Unit,
+    onLibraryClick: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -269,13 +273,21 @@ private fun HomeTopBar(
             .padding(start = if (tv) 20.dp else 12.dp, top = if (tv) 12.dp else 8.dp, end = if (tv) 16.dp else 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TvFocusable(radius = 8.dp, onTap = onSiteClick) {
+        // 手机端站源 chip 可被压缩 (weight fill=false): 6 个入口图标固定宽度, 窄屏时优先截断站源名,
+        // 绝不把右侧图标挤出屏幕; 平板/TV 横屏空间充足, 保持固定宽度.
+        TvFocusable(
+            radius = 8.dp,
+            onTap = onSiteClick,
+            modifier = if (tv) Modifier else Modifier.weight(1f, fill = false),
+        ) {
             BarChip(label = siteName, icon = Icons.Filled.ArrowDropDown, tv = tv)
         }
         Spacer(Modifier.width(6.dp))
         // 站源名与右侧按钮之间留白: 站源名已被 BarChip 限宽, 不会挤压右侧入口.
         if (tv) {
             Spacer(Modifier.weight(1f))
+            TvButton(label = "片库", icon = Icons.Filled.VideoLibrary, height = 52.dp, onTap = onLibraryClick)
+            Spacer(Modifier.width(6.dp))
             // TV: 搜索入口是独立的"搜索"按钮 (与 收藏/历史 同排), 不再是占满整行的假输入框.
             TvButton(label = "搜索", icon = Icons.Filled.Search, height = 52.dp, onTap = onSearchClick)
             Spacer(Modifier.width(6.dp))
@@ -298,11 +310,12 @@ private fun HomeTopBar(
             // 原输入框 weight(1f) 会被长站源名挤压变形, 改图标后布局恒定;
             // 图标整体靠右对齐 (站源名在左侧).
             Spacer(Modifier.weight(1f))
-            Icon(imageVector = Icons.Filled.Search, contentDescription = "搜索", modifier = Modifier.clickable(onClick = onSearchClick).padding(8.dp))
-            Icon(imageVector = Icons.Outlined.StarBorder, contentDescription = "收藏", modifier = Modifier.clickable(onClick = onFavoritesClick).padding(8.dp))
-            Icon(imageVector = Icons.Filled.History, contentDescription = "历史", modifier = Modifier.clickable(onClick = onHistoryClick).padding(8.dp))
-            Icon(imageVector = Icons.Filled.LiveTv, contentDescription = "直播", modifier = Modifier.clickable(onClick = onLiveClick).padding(8.dp))
-            Icon(imageVector = Icons.Filled.Download, contentDescription = "下载", modifier = Modifier.clickable(onClick = onDownloadsClick).padding(8.dp))
+            Icon(imageVector = Icons.Filled.VideoLibrary, contentDescription = "片库", modifier = Modifier.clickable(onClick = onLibraryClick).padding(6.dp))
+            Icon(imageVector = Icons.Filled.Search, contentDescription = "搜索", modifier = Modifier.clickable(onClick = onSearchClick).padding(6.dp))
+            Icon(imageVector = Icons.Outlined.StarBorder, contentDescription = "收藏", modifier = Modifier.clickable(onClick = onFavoritesClick).padding(6.dp))
+            Icon(imageVector = Icons.Filled.History, contentDescription = "历史", modifier = Modifier.clickable(onClick = onHistoryClick).padding(6.dp))
+            Icon(imageVector = Icons.Filled.LiveTv, contentDescription = "直播", modifier = Modifier.clickable(onClick = onLiveClick).padding(6.dp))
+            Icon(imageVector = Icons.Filled.Download, contentDescription = "下载", modifier = Modifier.clickable(onClick = onDownloadsClick).padding(6.dp))
         }
     }
 }
@@ -312,6 +325,9 @@ private fun BarChip(label: String, icon: androidx.compose.ui.graphics.vector.Ima
     Box(
         modifier = Modifier
             .height(if (tv) 44.dp else 36.dp)
+            // 手机端芯片整体限宽 104dp: 文字最多 64dp + 箭头 18dp + 左右内边距 16dp,
+            // 右侧 6 个图标共 216dp, 360dp 屏仍有余量, 长站源名以省略号截断.
+            .widthIn(max = if (tv) 236.dp else 104.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
             .padding(horizontal = if (tv) 12.dp else 8.dp),
         contentAlignment = Alignment.Center,
@@ -328,7 +344,7 @@ private fun BarChip(label: String, icon: androidx.compose.ui.graphics.vector.Ima
                 // 限宽: 超长站源名省略号截断, 避免顶栏被撑变形/挤压其他入口.
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = if (tv) 200.dp else 96.dp),
+                modifier = Modifier.widthIn(max = if (tv) 200.dp else 64.dp),
             )
             Icon(
                 imageVector = icon,

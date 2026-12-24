@@ -1263,6 +1263,7 @@ fun Modifier.tvGridVerticalFocus(
     helper: TvGridFocus,
     itemCount: Int,
     spacing: Dp,
+    firstItemIndex: Int = 0,
 ): Modifier {
     val remote by TvMode.isRemote.collectAsStateWithLifecycle()
     if (!remote) return this
@@ -1275,8 +1276,8 @@ fun Modifier.tvGridVerticalFocus(
         val up = code == android.view.KeyEvent.KEYCODE_DPAD_UP
         if (!down && !up) return@onPreviewKeyEvent false
         val from = helper.focusedIndex
-        val total = count
-        if (from < 0 || from >= total) return@onPreviewKeyEvent false
+        val total = count - firstItemIndex
+        if (total <= 0 || from < 0 || from >= total) return@onPreviewKeyEvent false
         val visible = state.layoutInfo.visibleItemsInfo
         val cols = (visible.maxOfOrNull { it.column } ?: return@onPreviewKeyEvent false) + 1
         if (cols <= 1) return@onPreviewKeyEvent false
@@ -1289,6 +1290,7 @@ fun Modifier.tvGridVerticalFocus(
             if (row == 0) return@onPreviewKeyEvent false
             from - cols
         }
+        val targetGridIndex = firstItemIndex + target
         // 抬键事件一并吞掉, 不再交给默认焦点搜索.
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
         if (helper.moving) return@onPreviewKeyEvent true
@@ -1296,14 +1298,14 @@ fun Modifier.tvGridVerticalFocus(
         scope.launch {
             try {
                 val infos = state.layoutInfo.visibleItemsInfo
-                if (infos.none { it.index == target }) {
-                    val fromInfo = infos.firstOrNull { it.index == from }
+                if (infos.none { it.index == targetGridIndex }) {
+                    val fromInfo = infos.firstOrNull { it.index == firstItemIndex + from }
                     if (fromInfo != null) {
                         val rowH = fromInfo.size.height + spacingPx
                         state.animateScrollBy(if (down) rowH else -rowH)
                     }
-                    if (state.layoutInfo.visibleItemsInfo.none { it.index == target }) {
-                        state.scrollToItem(target)
+                    if (state.layoutInfo.visibleItemsInfo.none { it.index == targetGridIndex }) {
+                        state.scrollToItem(targetGridIndex)
                     }
                 }
                 repeat(8) {

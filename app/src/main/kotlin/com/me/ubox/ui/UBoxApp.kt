@@ -202,6 +202,9 @@ sealed class Route {
     /** 下载页: 独立页面, 不带导航栏 (同收藏页). */
     data object Download : Route()
 
+    /** 片库页: PandaTv 5 分类频道 (剧集/电影/综艺/动漫/纪录片), 独立页面, 不带导航栏. */
+    data object Library : Route()
+
 }
 
 /**
@@ -336,6 +339,7 @@ fun UBoxApp() {
             onOpenHistory = { backStack.add(Route.History) },
             onOpenLive = { backStack.add(Route.Live) },
             onOpenDownloads = { backStack.add(Route.Download) },
+            onOpenLibrary = { backStack.add(Route.Library) },
             onOpenSettings = { AppShell.selectTab(AppShell.SETTINGS_TAB) },
         )
 
@@ -444,6 +448,13 @@ fun UBoxApp() {
             )
         }
 
+        Route.Library -> RouteOwned {
+            com.me.ubox.ui.library.LibraryScreen(
+                onBack = { backStack.removeAt(backStack.size - 1) },
+                onOpenSearch = openSearchWithQuery,
+            )
+        }
+
         }
         }
         }
@@ -478,6 +489,7 @@ fun MainShell(
     onOpenHistory: () -> Unit,
     onOpenLive: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val tab by AppShell.tabIndex.collectAsStateWithLifecycle()
@@ -496,6 +508,7 @@ fun MainShell(
                 onOpenHistory = onOpenHistory,
                 onOpenLive = onOpenLive,
                 onOpenDownloads = onOpenDownloads,
+                onOpenLibrary = onOpenLibrary,
                 onOpenSettings = onOpenSettings,
             )
         },
