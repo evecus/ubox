@@ -1,6 +1,7 @@
 package com.me.ubox.data
 
 import android.app.Application
+import com.github.catvod.server.SuperParse
 import com.me.ubox.engine.EngineClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +71,7 @@ class Config(var url: String) {
         spiderRaw = JsonUtil.optStringOrNull(map, "spider") ?: ""
         danmakuApi = (JsonUtil.optStringOrNull(map, "danmaku") ?: "").trim()
         lives = parseLives(map.opt("lives"))
+        SuperParse.configure(map.optJSONArray("parses"))
         val cachedLines = mutableListOf<ConfigLine>()
         val arr = meta.optJSONArray("lines")
         if (arr != null) {
@@ -148,6 +150,7 @@ class Config(var url: String) {
                 spiderRaw = JsonUtil.optStringOrNull(map, "spider") ?: ""
                 danmakuApi = (JsonUtil.optStringOrNull(map, "danmaku") ?: "").trim()
                 lives = parseLives(map.opt("lives"))
+                SuperParse.configure(map.optJSONArray("parses"))
                 parseSites(sitesRaw)
                 rawText = text
                 fromCache = false

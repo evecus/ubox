@@ -1,6 +1,5 @@
 package com.mobile.js
 
-import android.net.Uri
 import com.whl.quickjs.wrapper.ContextSetter
 import com.whl.quickjs.wrapper.Function
 import com.whl.quickjs.wrapper.JSArray
@@ -9,6 +8,8 @@ import com.whl.quickjs.wrapper.JSObject
 import com.whl.quickjs.wrapper.JSUtils
 import com.whl.quickjs.wrapper.QuickJSContext
 import com.github.catvod.server.LocalServer
+import java.io.IOException
+import java.net.URLEncoder
 import java.util.Timer
 import java.util.TimerTask
 import java.util.concurrent.ExecutorService
@@ -22,26 +23,33 @@ class Global(private val executor: ExecutorService) {
     private val timer: Timer = Timer()
 
     @Function
-    fun getProxy(local: Any?): String {
-        val l = local is Boolean && local
-        return LocalServer.getAddress(l) + "proxy?do=js"
+    fun getProxy(local: Boolean): String {
+        return LocalServer.getAddress(local) + "proxy?do=js"
     }
 
+    /**
+     * 对照 NovaTV Global.js2Proxy: 必须使用固定形参签名, 不能用 vararg.
+     * QuickJS 的 JSObject.bind() 通过反射调用 @Function 方法, Kotlin vararg 擦除为单个
+     * Object[] 形参, JS 传入多个实参时反射必然抛 "wrong number of arguments".
+     */
     @Function
-    fun js2Proxy(vararg args: Any?): String {
-        val dynamic = if (args.isNotEmpty()) args[0] as? Boolean else false
-        val siteType = if (args.size > 1) args[1] as? Int else 0
-        val siteKey = if (args.size > 2) args[2] as? String else ""
-        val url = if (args.size > 3) args[3] as? String else ""
-        val headers = if (args.size > 4) args[4] as? JSObject else null
+    fun js2Proxy(dynamic: Boolean?, siteType: Int?, siteKey: String?, url: String?, headers: JSObject?): String {
         val local = dynamic == null || !dynamic
         val headerJson = try {
-            headers?.toJsonString() ?: ""
+            headers?.toJsonString() ?: "{}"
         } catch (e: Exception) {
-            ""
+            "{}"
         }
         return getProxy(local) + "&from=catvod" + "&siteType=" + (siteType ?: 0) + "&siteKey=" + (siteKey ?: "") +
-                "&header=" + Uri.encode(headerJson) + "&url=" + Uri.encode(url ?: "")
+                "&header=" + encode(headerJson) + "&url=" + encode(url ?: "")
+    }
+
+    private fun encode(value: String): String {
+        return try {
+            URLEncoder.encode(value, "UTF-8")
+        } catch (e: Exception) {
+            value
+        }
     }
 
     @Function
@@ -99,36 +107,27 @@ class Global(private val executor: ExecutorService) {
         return Crypto.rsa(pub ?: false, encrypt ?: false, input ?: "", inBase64 ?: false, key ?: "", outBase64 ?: true)
     }
 
+    /** 对照 NovaTV Global.rsaEncrypt(data, key): 显式形参, 避免 vararg 反射失败. */
     @Function
-    fun rsaEncrypt(vararg args: Any?): String {
-        if (args.isEmpty()) return ""
-        val data = args[0] as? String ?: return ""
-        if (args.size < 2) return ""
-        val key = args[1] as? String ?: return ""
-        var mLong = 1
-        var mType = 1
-        var mBlock = true
-        var mConfig: String? = null
-        if (args.size > 2 && args[2] is JSObject) {
-            try {
-                val op = (args[2] as JSObject).toJsonObject()
-                if (op.has("config")) mConfig = op.getString("config")
-                if (op.has("type")) mType = (op.getDouble("type") ?: 1.0).toInt()
-                if (op.has("long")) mLong = (op.getDouble("long") ?: 1.0).toInt()
-                if (op.has("block")) mBlock = op.getBoolean("block") ?: true
-            } catch (ignored: Exception) {
-            }
-        }
+    fun rsaEncrypt(data: String?, key: String?): String {
+        return rsaEncrypt(data, key, null)
+    }
+
+    /**
+     * RSA 加密 (options: { config, type, long, block }), 对齐 NovaTV Global.rsaEncrypt.
+     * type=1 公钥加密, type=2 私钥加密; long=1 普通, long=2 分段.
+     */
+    @Function
+    fun rsaEncrypt(data: String?, key: String?, options: JSObject?): String {
+        if (data.isNullOrEmpty() || key.isNullOrEmpty()) return ""
+        val opts = parseRsaOptions(options)
+        val config = opts.config
         return try {
-            when (mType) {
-                1 -> {
-                    if (mConfig != null) Rsa.encryptByPublicKey(data, key, mConfig, mLong, mBlock)
-                    else Rsa.encryptByPublicKey(data, key, mLong, mBlock)
-                }
-                2 -> {
-                    if (mConfig != null) Rsa.encryptByPrivateKey(data, key, mConfig, mLong, mBlock)
-                    else Rsa.encryptByPrivateKey(data, key, mLong, mBlock)
-                }
+            when (opts.type) {
+                1 -> if (config != null) Rsa.encryptByPublicKey(data, key, config, opts.long, opts.block)
+                else Rsa.encryptByPublicKey(data, key, opts.long, opts.block)
+                2 -> if (config != null) Rsa.encryptByPrivateKey(data, key, config, opts.long, opts.block)
+                else Rsa.encryptByPrivateKey(data, key, opts.long, opts.block)
                 else -> ""
             }
         } catch (e: Exception) {
@@ -136,53 +135,55 @@ class Global(private val executor: ExecutorService) {
         }
     }
 
+    /** 对照 NovaTV Global.rsaDecrypt(encryptBase64Data, key). */
     @Function
-    fun rsaDecrypt(vararg args: Any?): String {
-        if (args.isEmpty()) return ""
-        val data = args[0] as? String ?: return ""
-        if (args.size < 2) return ""
-        val key = args[1] as? String ?: return ""
-        var mLong = 1
-        var mType = 1
-        var mBlock = true
-        var mConfig: String? = null
-        if (args.size > 2 && args[2] is JSObject) {
-            try {
-                val op = (args[2] as JSObject).toJsonObject()
-                if (op.has("config")) mConfig = op.getString("config")
-                if (op.has("type")) mType = (op.getDouble("type") ?: 1.0).toInt()
-                if (op.has("long")) mLong = (op.getDouble("long") ?: 1.0).toInt()
-                if (op.has("block")) mBlock = op.getBoolean("block") ?: true
-            } catch (ignored: Exception) {
-            }
-        }
+    fun rsaDecrypt(encryptBase64Data: String?, key: String?): String {
+        return rsaDecrypt(encryptBase64Data, key, null)
+    }
+
+    /**
+     * RSA 解密 (options: { config, type, long, block }), 对齐 NovaTV Global.rsaDecrypt.
+     * type=1 私钥解密, type=2 公钥解密.
+     */
+    @Function
+    fun rsaDecrypt(encryptBase64Data: String?, key: String?, options: JSObject?): String {
+        if (encryptBase64Data.isNullOrEmpty() || key.isNullOrEmpty()) return ""
+        val opts = parseRsaOptions(options)
+        val config = opts.config
         return try {
-            when (mType) {
-                1 -> {
-                    if (mConfig != null) Rsa.decryptByPrivateKey(data, key, mConfig, mLong, mBlock)
-                    else Rsa.decryptByPrivateKey(data, key, mLong, mBlock)
-                }
-                2 -> {
-                    if (mConfig != null) Rsa.decryptByPublicKey(data, key, mConfig, mLong, mBlock)
-                    else Rsa.decryptByPublicKey(data, key, mLong, mBlock)
-                }
+            when (opts.type) {
+                1 -> if (config != null) Rsa.decryptByPrivateKey(encryptBase64Data, key, config, opts.long, opts.block)
+                else Rsa.decryptByPrivateKey(encryptBase64Data, key, opts.long, opts.block)
+                2 -> if (config != null) Rsa.decryptByPublicKey(encryptBase64Data, key, config, opts.long, opts.block)
+                else Rsa.decryptByPublicKey(encryptBase64Data, key, opts.long, opts.block)
                 else -> ""
             }
         } catch (e: Exception) {
             ""
         }
+    }
+
+    private data class RsaOptions(var long: Int = 1, var type: Int = 1, var block: Boolean = true, var config: String? = null)
+
+    private fun parseRsaOptions(options: JSObject?): RsaOptions {
+        val opts = RsaOptions()
+        if (options == null) return opts
+        try {
+            val op = options.toJsonObject()
+            if (op.has("config")) opts.config = op.optString("config", "").ifEmpty { null }
+            if (op.has("type")) opts.type = op.optDouble("type", 1.0).toInt()
+            if (op.has("long")) opts.long = op.optDouble("long", 1.0).toInt()
+            if (op.has("block")) opts.block = op.optBoolean("block", true)
+        } catch (ignored: Exception) {
+        }
+        return opts
     }
 
     private fun req(url: String, options: JSObject): JSObject? {
         val rt = runtime ?: return null
         try {
             val request = Req.objectFrom(options.toJsonObject().toString())
-            val res = Connect.to(url, request).execute()
-            try {
-                return Connect.success(rt, request, res)
-            } finally {
-                res.close()
-            }
+            return Connect.to(url, request).execute().use { res -> Connect.success(rt, request, res) }
         } catch (e: Exception) {
             return Connect.error(rt)
         }
@@ -193,8 +194,17 @@ class Global(private val executor: ExecutorService) {
         if (url.isNullOrEmpty()) return null
         val complete = options.getJSFunction("complete")
         if (complete == null) return req(url, options)
-        val request = Req.objectFrom(options.toJsonObject().toString())
-        Connect.to(url, request).enqueue(getCallback(complete, request))
+        val rt = runtime ?: return null
+        try {
+            val request = Req.objectFrom(options.toJsonObject().toString())
+            Connect.to(url, request).enqueue(getCallback(complete, request, rt))
+        } catch (e: Exception) {
+            // 非法 url/header 等同步异常也必须触发 complete, 否则 JS 的 Promise 永不 settle
+            try {
+                executor.submit { complete.call(Connect.error(rt)) }
+            } catch (ignored: Throwable) {
+            }
+        }
         return null
     }
 
@@ -215,25 +225,37 @@ class Global(private val executor: ExecutorService) {
         }
     }
 
-    private fun getCallback(complete: JSFunction, req: Req): Callback {
+    private fun getCallback(complete: JSFunction, req: Req, context: QuickJSContext): Callback {
+        // 异步期间 JS 栈已退出, hold 防止 complete 对应的 JSFunction 被 GC 回收
+        try {
+            complete.hold()
+        } catch (ignored: Throwable) {
+        }
         return object : Callback {
             override fun onResponse(call: Call, res: Response) {
-                var rt = runtime
+                // 关键: Response 必须在 executor (QuickJS) 线程读完 body 之后再关闭.
+                // 在 OkHttp 回调线程立即 res.close() 会使 Connect.success 读到已关闭的 body,
+                // 从而异步 req 回调只能拿到空 content.
                 try {
-                    if (rt != null) {
-                        val context = rt
-                        executor.submit(Runnable { complete.call(Connect.success(context, req, res)) })
+                    executor.submit {
+                        try {
+                            res.use { complete.call(Connect.success(context, req, it)) }
+                        } catch (ignored: Throwable) {
+                        }
                     }
                 } catch (ignored: Throwable) {
-                } finally {
                     res.close()
                 }
             }
 
-            override fun onFailure(call: Call, e: java.io.IOException) {
+            override fun onFailure(call: Call, e: IOException) {
                 try {
-                    val rt = runtime
-                    if (rt != null) executor.submit(Runnable { complete.call(Connect.error(rt)) })
+                    executor.submit {
+                        try {
+                            complete.call(Connect.error(context))
+                        } catch (ignored: Throwable) {
+                        }
+                    }
                 } catch (ignored: Throwable) {
                 }
             }

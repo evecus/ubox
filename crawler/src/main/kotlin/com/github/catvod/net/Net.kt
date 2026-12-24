@@ -61,6 +61,9 @@ object Net {
         synchronized(this) {
             defaultClient?.let { return it }
             val c = OkHttpClient.Builder()
+                // 对照 NovaTV CustomDns: js 爬虫 (req/_http) 与模块下载也要走 hosts 映射/DoH,
+                // 与 GoProxy/jar 爬虫用的 OkHttp.client() 保持同一 DNS 链路.
+                .dns(OkHttp.dns())
                 .connectTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
                 .readTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
                 .writeTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)

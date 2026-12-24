@@ -421,6 +421,13 @@ class JsSpider(rawKey: String, val api: String, val dex: Class<*>?) : Spider() {
     }
 
     private fun getStream(source: Any?): Any? {
+        // 对照 NovaTV JsSpider.getStream: JS proxy 返回字节数组时是嵌套 JSONArray,
+        // 必须转成 ByteArrayInputStream, 否则被字符串化后播放代理输出乱码.
+        if (source is JSONArray) {
+            val bytes = ByteArray(source.length())
+            for (i in bytes.indices) bytes[i] = (source.optInt(i) and 0xFF).toByte()
+            return ByteArrayInputStream(bytes)
+        }
         if (source is InputStream) return source
         if (source is ByteArray) return ByteArrayInputStream(source)
         if (source is String) return ByteArrayInputStream(source.toByteArray(Charsets.UTF_8))

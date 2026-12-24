@@ -16,6 +16,7 @@ import okhttp3.Response
  *  - go=live: m3u8 重写代理 (playlist 内所有分片/key/子列表改写回本机 9978,
  *    ts/media/key 透传, ua/referer/origin/cookie/range 透传)
  *  - go=bom: 去掉 m3u8 的 UTF-8 BOM 后原样返回
+ *  - go=SuperParse: 返回 web 解析 iframe 聚合页 (对齐 NovaTV Proxy.proxy)
  *  - direct(): do=py 直链兜底 (原版 ApiConfig.proxyDirect), jar 静态 Proxy
  *    不可用时对 m3u8 直链走 go=live 重写
  */
@@ -28,6 +29,7 @@ object GoProxy {
             when (params["go"]) {
                 "live" -> itv(params)
                 "bom" -> removeBOMFromM3U8(params)
+                "SuperParse" -> SuperParse.loadHtml(params["flag"], params["url"])
                 else -> null
             }
         } catch (th: Throwable) {
