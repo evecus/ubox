@@ -47,6 +47,19 @@ data class HomeTabState(
  */
 class HomeViewModel : ViewModel() {
 
+    companion object {
+        /** 无点播源时的内置豆瓣默认 Tab; "douban:" 后为豆瓣 tags 分类. */
+        private val DOUBAN_TABS = listOf(
+            HomeTab("my0", "主页"),
+            HomeTab("douban:电影", "热播电影"),
+            HomeTab("douban:电视剧", "热播剧集"),
+            HomeTab("douban:综艺", "热播综艺"),
+            HomeTab("douban:动漫", "热播动漫"),
+        )
+        private const val DOUBAN_PAGE_SIZE = 20
+        private const val DOUBAN_MAX_PAGES = 5
+    }
+
     val config: StateFlow<Config?> = ConfigStore.loaded
 
     private val _site = MutableStateFlow<Site?>(null)
@@ -114,11 +127,11 @@ class HomeViewModel : ViewModel() {
 
     private suspend fun onConfigChanged(first: Boolean) {
         if (!hasSites) {
-            // 无点播源时首页仍可用: 豆瓣热播 (homeRec=0) / 观看历史 (homeRec=2) 不依赖站源,
-            // 采集站虚拟源只参与搜索, 不冒充首页站源. 不弹"请导入 TVBox 配置"引导.
+            // 无点播源时首页仍可用: 展示内置豆瓣默认 Tab (主页/热播电影/热播剧集/热播综艺/热播动漫),
+            // 全部直连豆瓣, 不依赖站源; 采集站虚拟源只参与搜索, 不冒充首页站源.
             _site.value = null
             loadedConfigUrl = null
-            _tabs.value = listOf(HomeTab("my0", "主页"))
+            _tabs.value = DOUBAN_TABS
             _selectedTab.value = 0
             _tabStates.value = emptyMap()
             reloadHomeTab()
@@ -167,7 +180,8 @@ class HomeViewModel : ViewModel() {
         _selectedTab.value = 0
         _tabStates.value = emptyMap()
         if (site == null) {
-            // 无点播源: 只加载不依赖站源的"主页" Tab (豆瓣热播 / 观看历史).
+            // 无点播源: 显示内置豆瓣默认 Tab, 其余分类 Tab 在选中时按需加载.
+            _tabs.value = DOUBAN_TABS
             reloadHomeTab()
             return
         }
@@ -268,7 +282,7 @@ class HomeViewModel : ViewModel() {
             else -> {
                 // 豆瓣热播: 直连豆瓣 (对照原版 UserFragment.setDouBanData), 不依赖点播源;
                 // 失败回退 spider.homeVideoContent (对照 SourceViewModel.getHomeRecList).
-                val hot = DoubanHot.fetch()
+                val hot = DoubanHot.fetch("", 0)
                 if (hot.isNotEmpty()) return hot
                 if (site == null) return emptyList()
                 val json = SpiderData.homeVod(site.key)
@@ -281,11 +295,34 @@ class HomeViewModel : ViewModel() {
     }
 
     private suspend fun loadCategory(tab: HomeTab, more: Boolean) {
-        val site = _site.value ?: return
         if (tab.id.isEmpty()) return
         val st = _tabStates.value[tab.id] ?: HomeTabState()
         if (st.loading) return
-        updateTab(tab.id) { it.copy(loading = true) }
+        updateTab(tab.id) { it.copy(loading = true, error = "") }
+        if (tab.id.startsWith("douban:")) {
+            // 无点播源时的内置豆瓣分类 Tab: 直连豆瓣 new_search_subjects, 不依赖任何站源.
+            val tag = tab.id.removePrefix("douban:")
+            val page = if (more) st.page else 1
+            val start = (page - 1) * DOUBAN_PAGE_SIZE
+            val next = try {
+                DoubanHot.fetch(tag, start)
+            } catch (_: Exception) {
+                updateTab(tab.id) { it.copy(loading = false, error = "加载失败") }
+                return
+            }
+            updateTab(tab.id) {
+                it.copy(
+                    items = if (more) it.items + next else next,
+                    page = it.page + 1,
+                    hasMore = next.size >= DOUBAN_PAGE_SIZE && page < DOUBAN_MAX_PAGES,
+                    loading = false,
+                    loaded = it.loaded || next.isNotEmpty(),
+                    error = if (next.isEmpty() && !more) "加载失败" else "",
+                )
+            }
+            return
+        }
+        val site = _site.value ?: return
         try {
             val json = SpiderData.category(site.key, tab.id, st.page.toString(), emptyMap())
             val next = vodList(json.opt("list"), site.key)
@@ -332,7 +369,13 @@ class HomeViewModel : ViewModel() {
     fun retryTab() {
         val tab = _tabs.value.getOrNull(_selectedTab.value) ?: return
         viewModelScope.launch {
-            if (tab.id == "my0") reloadHomeTab() else loadCategory(tab, false)
+            if (tab.id != "my0") {
+                loadCategory(tab, false)
+            } else if (_tabStates.value["my0"]?.error?.isNotEmpty() == true) {
+                retryHomeContent()
+            } else {
+                reloadHomeTab()
+            }
         }
     }
 

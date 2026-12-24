@@ -198,7 +198,7 @@ fun HomeScreen(
                         if (HomePrefs.homeRec != 2) {
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
-                                onClick = vm::retryHomeContent,
+                                onClick = vm::retryTab,
                                 modifier = Modifier.pageFocusGuard().tvFocusFrame(),
                             ) { Text("重试") }
                         }
@@ -209,6 +209,7 @@ fun HomeScreen(
                     tv = tv,
                     tabId = tab.id,
                     isHomeTab = tab.id == "my0",
+                    isDoubanTab = tab.id.startsWith("douban:"),
                     site = site,
                     tabStates = tabStates,
                     tabs = tabs,
@@ -399,6 +400,7 @@ private fun HomeGrid(
     tv: Boolean,
     tabId: String,
     isHomeTab: Boolean,
+    isDoubanTab: Boolean,
     site: Site?,
     tabStates: Map<String, HomeTabState>,
     tabs: List<HomeTab>,
@@ -456,6 +458,8 @@ private fun HomeGrid(
                 } else {
                     HomePrefs.recName(HomePrefs.homeRec)
                 }
+            } else if (isDoubanTab) {
+                "豆瓣热播"
             } else {
                 null
             }
