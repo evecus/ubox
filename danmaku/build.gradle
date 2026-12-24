@@ -1,0 +1,34 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// 内置弹幕库 (com.api.danmaku): 多平台弹幕候选搜索 / 分集匹配 / 弹幕抓取与规范化.
+// 只负责弹幕数据生产, 不碰渲染; 渲染仍由 app 的 DanmakuFlameMaster 承担.
+android {
+    namespace 'com.api.danmaku'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 24
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    api "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0"
+    api "com.squareup.okhttp3:okhttp:4.12.0"
+    implementation "org.brotli:dec:0.1.2"
+    // org.json 由 Android framework 提供, 不重复打包进 APK.
+    compileOnly "org.json:json:20240303"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
+}

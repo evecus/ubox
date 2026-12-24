@@ -549,7 +549,9 @@ fun SettingsScreen() {
         Spacer(Modifier.height(6.dp))
         val danmuOpen = remember(danmuRevision) { DanmuSettings.open }
         val danmuRandom = remember(danmuRevision) { DanmuSettings.randomColor }
-        val danmuApiText = remember(danmuRevision) { DanmakuApi.getDisplayApiUrl().ifEmpty { "默认" } }
+        val danmuApiText = remember(danmuRevision) {
+            DanmakuApi.getDisplayApiUrl().ifEmpty { "内置弹幕库 (腾讯 / 爱奇艺 / 优酷 / 芒果 / B站)" }
+        }
         SwitchRow(
             title = "弹幕开关",
             subtitle = "播放时自动搜索并加载弹幕",

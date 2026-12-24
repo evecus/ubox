@@ -1,5 +1,11 @@
 package com.me.ubox.danmaku
 
+import com.api.danmaku.DanmakuCandidate
+import com.api.danmaku.DanmakuComment
+import com.api.danmaku.DanmakuFetchRequest
+import com.api.danmaku.DanmakuService
+import com.api.danmaku.MediaType
+import com.api.danmaku.scoreCandidate
 import com.me.ubox.data.ConfigStore
 import com.mobile.js.Trans
 import com.me.ubox.data.Http
@@ -7,13 +13,20 @@ import com.me.ubox.data.JsonUtil
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /** 云搜候选弹幕结果 (对照 Flutter 版 DanmuSearchResult). */
 class DanmuSearchResult(
     val name: String,
     val url: String,
-    /** true = 内置接口的剧集条目 (url 指向 comment JSON, 需再转 xml); false = 自定义接口直接返回的弹幕地址. */
+    /** true = 内置来源的条目; false = 自定义接口直接返回的弹幕地址. */
     val builtIn: Boolean = false,
+    /** 内置弹幕库候选 ID; 非空时由 :danmaku 库直接抓取弹幕, [url] 可为空. */
+    val candidateId: String? = null,
+    /** 内置弹幕库抓取时使用的片名 / 集数信息. */
+    val title: String = "",
+    val episode: Int = 1,
+    val episodeTitle: String = "",
 )
 
 /**
@@ -36,18 +49,19 @@ class DanmuSearchListResult private constructor(
 
 /**
  * 弹幕搜索 API (移植自 UBox DanmakuApi, 对照 Flutter 版 danmaku_api.dart):
- *   - 内置 echo-danmaku 服务: search/episodes → comment JSON → 转 bilibili XML
- *   - 自定义接口: 支持 {name}/{episode} 占位 GET, 或 POST name/episode 表单
- *   - 云搜 (searchList): 返回候选列表供用户手动选择
- *
- * 关键行为与 UBox 保持一致:
- *   - 内置流程的每一步都带 2 次重试 (退避 1.5s/3s), HTTP 非 2xx 同样重试;
- *   - search/episodes 先带"集数数字"查, 未命中再用不带集数的全量结果查一次;
- *   - search/episodes 返回的是电影但没匹配上时不回落到 search/anime (避免张冠李戴).
+ *   - 内置弹幕库 (:danmaku / com.api.danmaku): 腾讯/爱奇艺/优酷/芒果/B站五平台候选搜索、
+ *     分集匹配与弹幕抓取, 结果转成 bilibili XML 交给原加载/渲染链路;
+ *   - 自定义接口: 支持 {name}/{episode} 占位 GET, 或 POST name/episode 表单,
+ *     也兼容旧的 echo-danmaku 服务地址 (search/episodes → comment JSON → XML);
+ *   - 云搜 (searchList): 返回候选列表供用户手动选择.
  */
 object DanmakuApi {
 
-    const val BUILTIN_API = "https://logvardanmu.konfan.cn/87654321"
+    /** 内置弹幕库标识: 不再依赖外部 HTTP 弹幕服务. */
+    const val BUILTIN_API = "builtin:com.api.danmaku"
+
+    private const val LIBRARY_REQUEST_KEY = "ubox"
+    private val builtinService = DanmakuService()
 
     /** 与 UBox BUILTIN_MAX_RETRY / 1500ms * (retry + 1) 对齐. */
     private const val MAX_RETRY = 2
@@ -65,12 +79,13 @@ object DanmakuApi {
 
     fun cancel() {
         searchSeq++
+        builtinService.cancel(LIBRARY_REQUEST_KEY)
     }
 
     /** 是否具备弹幕搜索条件 (对齐 UBox DanmakuApi.canSearch). */
     fun canSearch(): Boolean = DanmuSettings.open && getApiUrl().trim().isNotEmpty()
 
-    /** 当前生效的弹幕接口地址: 自定义 > 配置里的 danmaku 字段 > 内置. */
+    /** 当前生效的弹幕来源: 自定义 > 配置里的 danmaku 字段 > 内置弹幕库. */
     fun getApiUrl(): String {
         if (!DanmuSettings.useDefaultApi) {
             val custom = DanmuSettings.customApi.trim()
@@ -80,6 +95,8 @@ object DanmakuApi {
         }
         return BUILTIN_API
     }
+
+    private fun isBuiltinLibrary(url: String): Boolean = url.trim() == BUILTIN_API
 
     /** 设置页展示用: 未自定义时为空. */
     fun getDisplayApiUrl(): String {
@@ -101,7 +118,6 @@ object DanmakuApi {
     private fun normalizeBaseUrl(url: String): String {
         var u = url.trim()
         while (u.endsWith("/")) u = u.substring(0, u.length - 1)
-        if (u.endsWith("/87654321")) u = u.substring(0, u.length - "/87654321".length)
         return u
     }
 
@@ -114,6 +130,9 @@ object DanmakuApi {
         if (apiUrl.trim().isEmpty()) return null
         val seq = ++searchSeq
         return try {
+            if (isBuiltinLibrary(apiUrl)) {
+                return searchBuiltinLibrary(name, episode, seq)
+            }
             if (hasPlaceholder(apiUrl)) {
                 val url = apiUrl
                     .replace("{name}", encode(name))
@@ -133,6 +152,113 @@ object DanmakuApi {
             searchBuiltin(apiUrl, name, episode, seq)
         } catch (_: Exception) {
             null
+        }
+    }
+
+    // ---------------- 内置弹幕库 (:danmaku / com.api.danmaku) ----------------
+
+    /** 由内置弹幕库自动搜索候选、匹配分集并抓取弹幕, 转成 bilibili XML 交给既有加载链路. */
+    private suspend fun searchBuiltinLibrary(rawName: String, rawEpisode: String, seq: Int): String? {
+        val (title, year) = cleanSearchTitle(rawName)
+        if (title.isEmpty()) return null
+        val episode = Trans.t2s(rawEpisode).trim()
+        val result = builtinService.fetch(buildLibraryRequest(title, year, rawName, episode))
+        if (seq != searchSeq) return null
+        return commentsToXml(result.comments).ifEmpty { null }
+    }
+
+    /** 云搜候选来自内置弹幕库的多平台候选搜索, 选中后用 candidateId 精确抓取. */
+    private suspend fun searchListBuiltinLibrary(rawName: String, rawEpisode: String): DanmuSearchListResult {
+        val (title, year) = cleanSearchTitle(rawName)
+        if (title.isEmpty()) return DanmuSearchListResult.ok(emptyList())
+        val episode = Trans.t2s(rawEpisode).trim()
+        val type = guessMediaType(title, episode)
+        val candidates = builtinService.searchCandidates(title, type = type)
+        val ranked = candidates.mapNotNull { cand ->
+            val score = scoreCandidate(cand, title, emptyList(), year, type, null)
+            if (score < 0) null else score to cand
+        }.sortedWith(
+            compareByDescending<Pair<Int, DanmakuCandidate>> { it.first }
+                .thenBy { it.second.platform.ordinal }
+        ).map { it.second }
+
+        val seen = HashSet<String>()
+        val results = ranked.filter { seen.add(it.id) }.take(20).map { cand ->
+            DanmuSearchResult(
+                name = buildString {
+                    append(cand.platform.label)
+                    append(" · ")
+                    append(cand.title)
+                    cand.year?.let { append(" ($it)") }
+                    cand.episodeCount?.let { append(" · ${it}集") }
+                },
+                url = "",
+                builtIn = true,
+                candidateId = cand.id,
+                title = title,
+                episode = extractNumber(episode).takeIf { it > 0 } ?: 1,
+                episodeTitle = episode,
+            )
+        }
+        return DanmuSearchListResult.ok(results)
+    }
+
+    private fun buildLibraryRequest(
+        title: String,
+        year: Int?,
+        rawName: String,
+        episode: String,
+        candidateId: String? = null,
+    ): DanmakuFetchRequest = DanmakuFetchRequest(
+        title = title,
+        episode = extractNumber(episode).takeIf { it > 0 } ?: 1,
+        year = year,
+        type = guessMediaType(title, episode),
+        episodeTitle = episode,
+        keyword = cleanSearchTitle(rawName).first.ifEmpty { title },
+        candidateId = candidateId,
+        requestKey = LIBRARY_REQUEST_KEY,
+    )
+
+    /** 从片名中剥离年份与集数后缀, 保留季名, 供库按片名匹配候选. */
+    private fun cleanSearchTitle(raw: String): Pair<String, Int?> {
+        var name = Trans.t2s(raw).trim()
+        val year = Regex("(?:^|\\s)((?:19|20)\\d{2})(?:\\s|$)").find(name)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        if (year != null) name = name.replace(Regex("(?:^|\\s)${year}(?:\\s|$)"), " ")
+        name = name.replace(
+            Regex("(?:第\\s*0*\\d+\\s*[集话回期]|\\bEP\\s*0*\\d+\\b|\\bE\\s*0*\\d+\\b)\\s*$", RegexOption.IGNORE_CASE),
+            "",
+        )
+        return name.trim().trim(' ', '-', '_', '·') to year
+    }
+
+    private fun guessMediaType(title: String, episode: String): MediaType? = when {
+        title.contains("综艺") || episode.contains("综艺") -> MediaType.VARIETY
+        title.contains("动画") || title.contains("动漫") || title.contains("番剧") -> MediaType.ANIME
+        title.contains("纪录") -> MediaType.DOC
+        title.contains("电影") -> MediaType.MOVIE
+        episode.contains("第") && episode.contains("集") -> MediaType.TV
+        else -> null
+    }
+
+    /** 内置库的结构化弹幕 → bilibili XML (mode/color 与 DanmakuFlameMaster 一致). */
+    private fun commentsToXml(comments: List<DanmakuComment>): String {
+        if (comments.isEmpty()) return ""
+        return buildString(comments.size * 64 + 8) {
+            append("<i>")
+            for (c in comments) {
+                append("<d p=\"")
+                append(String.format(Locale.US, "%.3f", c.time))
+                append(',')
+                append(c.mode)
+                append(",25,")
+                append(c.color and 0x00FFFFFF)
+                append("\">")
+                append(escapeXml(c.text))
+                append("</d>")
+            }
+            append("</i>")
         }
     }
 
@@ -205,6 +331,9 @@ object DanmakuApi {
             return DanmuSearchListResult.error("弹幕搜索接口为空")
         }
         return try {
+            if (isBuiltinLibrary(apiUrl)) {
+                return searchListBuiltinLibrary(name, episode)
+            }
             if (!hasPlaceholder(apiUrl) && !isDanmakuSearchApi(apiUrl)) {
                 val base = normalizeBaseUrl(apiUrl)
                 val body = getWithRetry("$base/api/v2/search/episodes?anime=${encode(Trans.t2s(name))}")
@@ -229,8 +358,22 @@ object DanmakuApi {
     /** [loadSearchResult] 的结果: [source] 非空 = 成功; 否则 [error] 是给用户看的中文原因. */
     class LoadOutcome(val source: String, val error: String = "")
 
-    /** 加载云搜中用户选中的条目: 内置条目需再取 comment JSON 转 xml, 自定义条目本身就是可用地址. */
+    /** 加载云搜中用户选中的条目: 内置库候选按 candidateId 抓取, 旧内置条目取 comment JSON, 自定义条目即地址. */
     suspend fun loadSearchResult(result: DanmuSearchResult): LoadOutcome {
+        if (result.candidateId != null) {
+            return try {
+                val (title, year) = cleanSearchTitle(result.title.ifEmpty { result.name })
+                val epTitle = result.episodeTitle.ifEmpty { "第${result.episode}集" }
+                val req = buildLibraryRequest(title, year, result.title.ifEmpty { result.name }, epTitle)
+                    .copy(episode = result.episode, candidateId = result.candidateId)
+                val xml = commentsToXml(builtinService.fetch(req).comments)
+                if (xml.isEmpty()) LoadOutcome("", "该弹幕源没有可用弹幕") else LoadOutcome(xml)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LoadOutcome("", loadErrorText(e))
+            }
+        }
         if (result.url.trim().isEmpty()) return LoadOutcome("", "弹幕地址为空")
         if (!result.builtIn) return LoadOutcome(result.url)
         return try {

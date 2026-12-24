@@ -27,6 +27,10 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
+# ---------------------------------------------------------------- 内置弹幕库 (:danmaku / com.api.danmaku)
+-keep class com.api.danmaku.** { *; }
+-dontwarn org.brotli.**
+
 # ---------------------------------------------------------------- 弹幕大师
 # DanmakuFlameMaster 0.9.25 无 consumer proguard 规则;
 # 内部使用 SortedSet/Comparator/反射构造 SpecialDanmaku, 收缩会直接崩.

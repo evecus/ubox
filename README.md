@@ -134,9 +134,11 @@ TV 界面与遥控操作逻辑对照原版 NovaTV (`com.github.tvbox.osc`) 移�
   Compose 层用 `AndroidView` 承载, 顶部边距用 `Modifier.offset` 整体下移
   (对照原版 `FrameLayout.LayoutParams.topMargin`: view 高度铺满, 行数/边距互相独立).
   防重叠/行数/描边/行距在 `DanmakuManager.applySettings` 里配置.
-- **加载**: `DanmakuApi` —— 默认走内置 echo-danmaku 服务
-  (`logvardanmu.konfan.cn`), 按 片名+集名 自动匹配剧集并取评论转 bilibili XML;
-  支持自定义接口 (`{name}`/`{episode}` 占位 GET 或 POST), 也支持"云搜"手动选源.
+- **加载**: `DanmakuApi` —— 默认走内置 `:danmaku` 弹幕库 (`com.api.danmaku`),
+  内含腾讯/爱奇艺/优酷/芒果TV/哔哩哔哩 5 个平台适配器, 按 片名+集名 自动匹配候选、
+  抓取并规范化后转 bilibili XML (不再依赖外部弹幕服务);
+  支持自定义接口 (`{name}`/`{episode}` 占位 GET 或 POST, 亦兼容旧 echo-danmaku 服务),
+  也支持"云搜"按平台候选手动选源.
   `NovaDanmakuParser` 在 IO 线程拉取 (gzip/deflate/裸 deflate 解压) + XmlPullParser
   解析 (非法实体兼容 + 正则兜底), 主线程 `prepare` (对照原版 Parser/Danmu).
 - **同步**: 库自带时间轴 (内部 SystemTimer), `DanmakuManager` 只在 seek 跳变 (>1s)
@@ -150,7 +152,10 @@ TV 界面与遥控操作逻辑对照原版 NovaTV (`com.github.tvbox.osc`) 移�
   - 字号 0.4x~2.4x / 行数 1~30 / 速度 (超慢~快) / 透明度 10%~100% /
     行间距 0~32px / 顶部边距 0~300px;
   - 随机颜色 (16 色调色板, 忽略原配色);
-  - 弹幕地址 (默认 / 自定义).
+  - 弹幕地址 (默认内置弹幕库 / 自定义接口).
+- **内置弹幕库许可**: `:danmaku` 模块 (`com.api.danmaku`) 的 5 个平台适配器衍生自
+  AGPL-3.0 项目 `huangxd-/danmu_api`, 分发 APK 时须遵守 AGPL-3.0 并提供完整对应源码
+  (见 `danmaku/LICENSE-AGPL-3.0.txt` 与 `danmaku/THIRD_PARTY_NOTICES.txt`).
 - **TV 操作**: 播放页控制条有 弹幕开关 / 弹幕设置 / 弹幕云搜 三个可聚焦按钮;
   遥控 MENU 键短按切换弹幕开关, 长按 2s 打开弹幕设置 (对照原版 `toggleDanmu`).
 
