@@ -670,7 +670,7 @@ fun SettingsScreen() {
     }
 
     if (tv) {
-        // TV: 双列布局 (左 = 点播/直播/缓存/首页, 右 = 界面/播放/弹幕/引擎/关于).
+        // TV / 平板: 双列布局 (左 = 点播/直播/采集站/缓存/首页, 右 = 界面/播放/弹幕/引擎/关于).
         Row(modifier = Modifier.fillMaxSize().padding(all = 12.dp)) {
             Column(
                 modifier = Modifier
@@ -681,6 +681,8 @@ fun SettingsScreen() {
                 vodSection()
                 divider()
                 liveSection()
+                divider()
+                apiSection()
                 divider()
                 cacheSection()
                 divider()
