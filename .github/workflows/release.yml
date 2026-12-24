@@ -19,7 +19,7 @@ jobs:
           - abi: arm64-v8a
             label: arm64
           - abi: armeabi-v7a
-            label: arm32
+            label: armeabi-v7a
 
     steps:
       - name: Checkout
