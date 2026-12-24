@@ -156,7 +156,7 @@ fun HomeScreen(
         HomeTopBar(
             tv = tv,
             remote = remote,
-            siteName = site?.displayName ?: "采集站",
+            siteName = site?.displayName ?: "站源",
             // 无点播源时没有站源可切: 点站源 chip 等同于去设置页.
             onSiteClick = { if (hasSites) showSitePicker = true else onOpenSettings() },
             onSearchClick = { onOpenSearch("") },

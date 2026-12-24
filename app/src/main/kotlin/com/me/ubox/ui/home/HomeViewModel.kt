@@ -77,6 +77,7 @@ class HomeViewModel : ViewModel() {
 
     private var loadedConfigUrl: String? = null
     private var started = false
+    private var bootstrapped = false
 
     /** 是否配置了点播源 (仅控制站源切换入口; 首页豆瓣热播不依赖点播源). */
     val hasSites: Boolean
@@ -121,6 +122,7 @@ class HomeViewModel : ViewModel() {
             _selectedTab.value = 0
             _tabStates.value = emptyMap()
             reloadHomeTab()
+            bootstrap()
             return
         }
         val configUrl = ConfigStore.loaded.value!!.url
@@ -139,6 +141,21 @@ class HomeViewModel : ViewModel() {
         _site.value = site
         if (!sameSite || !sameConfig || first) {
             loadHomeContent()
+        }
+    }
+
+    /**
+     * 启动自动恢复上次保存的点播配置 (对照原版 bootstrap).
+     * 后台执行, 不阻塞首页豆瓣热播, 也不显示"请导入 TVBox 配置"引导;
+     * 加载成功后 ConfigStore.loaded 变化会驱动 onConfigChanged 切到点播源与分类 Tab.
+     */
+    private fun bootstrap() {
+        if (bootstrapped || ConfigStore.loaded.value != null) return
+        bootstrapped = true
+        val url = ConfigStore.loadUrl()
+        if (url.isEmpty()) return
+        viewModelScope.launch {
+            ConfigStore.applyInput(url, useCache = true)
         }
     }
 
