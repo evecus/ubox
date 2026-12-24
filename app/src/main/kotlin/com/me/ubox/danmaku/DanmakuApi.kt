@@ -2,6 +2,7 @@ package com.me.ubox.danmaku
 
 import com.api.danmaku.DanmakuCandidate
 import com.api.danmaku.DanmakuComment
+import com.api.danmaku.DanmakuEpisodeLink
 import com.api.danmaku.DanmakuFetchRequest
 import com.api.danmaku.DanmakuService
 import com.api.danmaku.MediaType
@@ -10,7 +11,11 @@ import com.me.ubox.data.ConfigStore
 import com.mobile.js.Trans
 import com.me.ubox.data.Http
 import com.me.ubox.data.JsonUtil
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -27,6 +32,8 @@ class DanmuSearchResult(
     val title: String = "",
     val episode: Int = 1,
     val episodeTitle: String = "",
+    /** 内置弹幕库的具体分集链接; 非空时直接抓取该集弹幕. */
+    val episodeUrl: String = "",
 )
 
 /**
@@ -167,12 +174,14 @@ object DanmakuApi {
         return commentsToXml(result.comments).ifEmpty { null }
     }
 
-    /** 云搜候选来自内置弹幕库的多平台候选搜索, 选中后用 candidateId 精确抓取. */
+    /**
+     * 云搜展开作品下的全部分集: 先按片名搜索多平台候选作品, 再并发拉取每个作品的分集列表,
+     * 产出「平台 · 片名 · 第N集」集级条目 (对齐原网络弹幕 API 的 search/episodes 粒度).
+     */
     private suspend fun searchListBuiltinLibrary(rawName: String, rawEpisode: String): DanmuSearchListResult {
         val (title, year) = cleanSearchTitle(rawName)
         if (title.isEmpty()) return DanmuSearchListResult.ok(emptyList())
-        val episode = Trans.t2s(rawEpisode).trim()
-        val type = guessMediaType(title, episode)
+        val type = guessMediaType(title, Trans.t2s(rawEpisode))
         val candidates = builtinService.searchCandidates(title, type = type)
         val ranked = candidates.mapNotNull { cand ->
             val score = scoreCandidate(cand, title, emptyList(), year, type, null)
@@ -183,22 +192,39 @@ object DanmakuApi {
         ).map { it.second }
 
         val seen = HashSet<String>()
-        val results = ranked.filter { seen.add(it.id) }.take(20).map { cand ->
-            DanmuSearchResult(
-                name = buildString {
-                    append(cand.platform.label)
-                    append(" · ")
-                    append(cand.title)
-                    cand.year?.let { append(" ($it)") }
-                    cand.episodeCount?.let { append(" · ${it}集") }
-                },
-                url = "",
-                builtIn = true,
-                candidateId = cand.id,
-                title = title,
-                episode = extractNumber(episode).takeIf { it > 0 } ?: 1,
-                episodeTitle = episode,
-            )
+        val topCandidates = ranked.filter { seen.add(it.id) }.take(3)
+        val results = coroutineScope {
+            topCandidates.map { cand ->
+                async {
+                    val links = try {
+                        withTimeout(8000) { builtinService.getEpisodes(cand) }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    val prefix = buildString {
+                        append(cand.platform.label)
+                        append(" · ")
+                        append(cand.title)
+                        cand.year?.let { append(" ($it)") }
+                    }
+                    // 分集列表为空时至少保留作品本身 (电影/单集特殊情形).
+                    val effective = links.ifEmpty { listOf(DanmakuEpisodeLink(1, "", "")) }
+                    effective.mapIndexed { idx, link ->
+                        val epNo = link.number ?: (idx + 1)
+                        val epTitle = link.title.ifEmpty { "第${epNo}集" }
+                        DanmuSearchResult(
+                            name = "$prefix · $epTitle",
+                            url = "",
+                            builtIn = true,
+                            candidateId = cand.id,
+                            title = title,
+                            episode = epNo,
+                            episodeTitle = epTitle,
+                            episodeUrl = link.url,
+                        )
+                    }
+                }
+            }.awaitAll().flatten()
         }
         return DanmuSearchListResult.ok(results)
     }
@@ -365,7 +391,12 @@ object DanmakuApi {
                 val (title, year) = cleanSearchTitle(result.title.ifEmpty { result.name })
                 val epTitle = result.episodeTitle.ifEmpty { "第${result.episode}集" }
                 val req = buildLibraryRequest(title, year, result.title.ifEmpty { result.name }, epTitle)
-                    .copy(episode = result.episode, candidateId = result.candidateId)
+                    .copy(
+                        episode = result.episode,
+                        episodeTitle = epTitle,
+                        candidateId = result.candidateId,
+                        episodeUrl = result.episodeUrl.ifEmpty { null },
+                    )
                 val xml = commentsToXml(builtinService.fetch(req).comments)
                 if (xml.isEmpty()) LoadOutcome("", "该弹幕源没有可用弹幕") else LoadOutcome(xml)
             } catch (e: kotlinx.coroutines.CancellationException) {

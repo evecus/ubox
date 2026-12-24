@@ -80,6 +80,8 @@ data class DanmakuFetchRequest(
     val keyword: String? = null,
     val platform: DanmakuPlatform? = null,
     val candidateId: String? = null,
+    /** 指定分集弹幕链接 (云搜点选具体某集时使用), 非空时跳过分集标题匹配. */
+    val episodeUrl: String? = null,
     val requestKey: String? = null,
 )
 

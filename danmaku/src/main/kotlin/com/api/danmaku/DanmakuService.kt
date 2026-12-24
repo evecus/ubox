@@ -146,6 +146,7 @@ class DanmakuService(
             request.episodeTitle ?: "",
             request.platform?.id ?: "",
             request.candidateId ?: "",
+            request.episodeUrl ?: "",
             range?.startMs?.toString() ?: "",
             range?.endMs?.toString() ?: "",
         ).joinToString("|")
@@ -232,9 +233,14 @@ class DanmakuService(
         range: DanmakuRange?,
     ): DanmakuFetchResult? {
         return try {
-            val episodes = getCandidateEpisodes(candidate)
-            val link = pickEpisodeLink(episodes, request.episode, request.episodeTitle, request.type == MediaType.MOVIE)
-                ?: return null
+        val link = request.episodeUrl?.let { DanmakuEpisodeLink(request.episode, request.episodeTitle ?: "", it) }
+            ?: pickEpisodeLink(
+                getCandidateEpisodes(candidate),
+                request.episode,
+                request.episodeTitle,
+                request.type == MediaType.MOVIE,
+            )
+            ?: return null
             var raw = adapters[candidate.platform]?.comments(link.url, range) ?: return null
             if (range != null) {
                 raw = raw.filter { item ->
@@ -259,12 +265,16 @@ class DanmakuService(
         }
     }
 
-    private suspend fun getCandidateEpisodes(candidate: DanmakuCandidate): List<DanmakuEpisodeLink> {
+    /** 获取候选作品的全部分集链接 (带缓存); 供调用方展开集级弹幕列表. */
+    suspend fun getEpisodes(candidate: DanmakuCandidate): List<DanmakuEpisodeLink> {
         episodeListCache.get(candidate.id)?.let { return it }
         val links = try { adapters[candidate.platform]?.episodes(candidate) ?: emptyList() } catch (_: Exception) { emptyList() }
         if (links.isNotEmpty()) episodeListCache.put(candidate.id, links)
         return links
     }
+
+    private suspend fun getCandidateEpisodes(candidate: DanmakuCandidate): List<DanmakuEpisodeLink> =
+        getEpisodes(candidate)
 
     private suspend fun searchCandidatesFast(
         keyword: String,
