@@ -6,11 +6,10 @@ Android only, phone + TV (leanback) in one APK.
 ## Architecture
 
 - **UI**: Jetpack Compose (Material3), ViewModel + StateFlow, 自绘轻量路由返回栈
-  (对照原 Flutter 版 Navigator 的 push/pop/pushReplacement).
 - **Player**: ExoPlayer (media3) — 点播播放页与直播页共用 `ExoPlayer` +
   自绘 `VideoSurfaceView` (保持视频宽高比) + 控制层/弹幕覆盖.
-- **Danmaku**: 弹幕大师 `DanmakuFlameMaster` (与原版 UBox 同一依赖
-  `com.github.ctiao:DanmakuFlameMaster:0.9.25`, jcenter 发布, 走阿里云镜像),
+- **Danmaku**: 弹幕大师 `DanmakuFlameMaster` 
+  `com.github.ctiao:DanmakuFlameMaster:0.9.25`
   `NovaDanmakuParser` 解析 bilibili XML (含高级弹幕), `DanmakuManager` 负责
   seek 对齐/缓冲冻结/设置热更新 (对照原版 DanmuLoadController).
 - **Crawler engine (Kotlin, unchanged)**:
@@ -18,7 +17,7 @@ Android only, phone + TV (leanback) in one APK.
   - `crawler/` — spider engine: `com.mobile.js.*` (JS bridge, QuickJS runtime, okhttp, crypto, trans),
     `com.github.catvod.*` (Spider, JsLoader, JarLoader, LocalServer on port 9978, proxy routing).
   - `app/` — `UBoxApplication` (QuickJSLoader + LocalServer bootstrap),
-    `com.me.ubox.engine.EngineClient` — 原 Flutter 版 `ubox/engine` MethodChannel 的
+    `com.me.ubox.engine.EngineClient` 
     Kotlin 直连替代 (协程封装 SpiderLoader/LocalServer/OkHttp/ConfigCrypto).
 
 ## Engine client contract (`com.me.ubox.engine.EngineClient`)
@@ -44,7 +43,7 @@ Note: the spider URL is fetched as-is — modern configs deliberately disguise t
 `.jpg`/other extensions (the bytes are a real APK with `classes.dex`, md5 matches), so
 extension-based filtering would kill every source.
 
-导入 (设置页) 支持的形式, 均对照原版 UBox `ApiConfig`:
+导入 (设置页) 支持的形式, `ApiConfig`:
 
 - 远程 URL (缺省自动补 `http://`), 或直接粘贴配置 JSON 文本 (`{`/`[` 开头或整体 Base64 长串时不走网络, 其余按原版规则补 `http://` 拉取);
 - `{"urls": [{"name": ..., "url": ...}, ...]}` 多线路集合: 自动切到第一条, 设置页"线路"列表可切换;
@@ -55,15 +54,6 @@ extension-based filtering would kill every source.
 主 jar 加载失败不会静默: 具体原因 (下载失败/DexClassLoader 失败/存储目录不可用) 会显示在
 设置页状态栏; jar 失败但存在 js/自带 jar 的源时配置仍可导入.
 
-## Milestones
-
-- **M1** — engine wiring: config apply, js/jar source listing, browse/detail/search pages, direct playback.
-- **M2** — full play chain: `PlayResolver` handles `proxy://` (js own proxy), parse+jx, spider headers;
-  watch progress (resume, per site+vod), history recording, next-episode.
-- **M2.5** — 首页链路: source picker + 首页推荐 grid + 分类入口 → 详情 → 播放;
-  全站搜索 (并行搜索所有源, 精确命中置顶, 源标签).
-- **M3** — library features: favorites, watch history UI, source switching, settings page
-  (config change / TVBox 配置导入 (URL / 剪贴板) / engine cache clear / data wipe), bottom navigation shell.
 
 ## Page chain
 
@@ -92,7 +82,7 @@ ABI: 默认 `armeabi-v7a,arm64-v8a`, CI 通过 `NOVA_ABI_FILTERS` 覆盖为单�
 
 ## CI
 
-`.github/workflows/buil.yml` (仓库现有文件名) — 手动 dispatch 触发, `assembleRelease`
+`.github/workflows/build.yml` (仓库现有文件名) — 手动 dispatch 触发, `assembleRelease`
 (JDK 17), APK 输出 `out/ubox.apk`, 上传 GitHub Release (tag `test`).
 
 正式签名 (可选) 在仓库 Settings → Secrets 配置 4 个值, 配了就走正式 keystore,
@@ -157,15 +147,4 @@ TV 界面与遥控操作逻辑对照原版 NovaTV (`com.github.tvbox.osc`) 移�
   AGPL-3.0 项目 `huangxd-/danmu_api`, 分发 APK 时须遵守 AGPL-3.0 并提供完整对应源码
   (见 `danmaku/LICENSE-AGPL-3.0.txt` 与 `danmaku/THIRD_PARTY_NOTICES.txt`).
 - **TV 操作**: 播放页控制条有 弹幕开关 / 弹幕设置 / 弹幕云搜 三个可聚焦按钮;
-  遥控 MENU 键短按切换弹幕开关, 长按 2s 打开弹幕设置 (对照原版 `toggleDanmu`).
-
-## 与 Flutter 版的差异
-
-| 项 | Flutter 版 | Compose 版 |
-|---|---|---|
-| UI | Flutter/Dart + media_kit(mpv) | Jetpack Compose + ExoPlayer (media3) |
-| 引擎桥 | `ubox/engine` MethodChannel | `EngineClient` 直连 (协程) |
-| 图片 | Image.network | 自绘 OkHttp + LruCache (`ImageLoader`) |
-| 弹幕 | canvas_danmaku (三方) | 弹幕大师 DanmakuFlameMaster 0.9.25 (与原版 UBox 一致) |
-| 存储 | shared_preferences | SharedPreferences + org.json |
-| 配置解析 | dart:convert | org.json (+ `JsonUtil` 注释剥离/base64) |
+  遥控 MENU 键短按切换弹幕开关, 长按 2s 打开弹幕设置.
