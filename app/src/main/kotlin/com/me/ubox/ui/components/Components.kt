@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.CircularProgressIndicator
@@ -187,7 +187,7 @@ internal fun PageFocusRestoreEffect(
 ) {
     val hit = page != null && enabled && page.pendingKey == key
     LaunchedEffect(hit) {
-        if (!hit || page == null) return@LaunchedEffect
+        if (!hit) return@LaunchedEffect
         repeat(8) {
             androidx.compose.runtime.withFrameNanos { }
             if (page.pendingKey != key) return@LaunchedEffect
@@ -220,6 +220,9 @@ fun Modifier.pageFocusGuard(): Modifier {
  * [immersive] 变回 false 或离开组合时恢复显示 (对照 dispose 里的 edgeToEdge).
  * 仅在全屏播放/直播等场景使用.
  */
+// API 35 弃用了 Window.statusBarColor/navigationBarColor, 但 minSdk 24 的沉浸式全屏
+// 仍需把系统栏设为透明以去掉半透明遮罩 (API 35+ 设置依然有效).
+@Suppress("DEPRECATION")
 @Composable
 fun ImmersiveSystemBarsEffect(immersive: Boolean) {
     val view = LocalView.current
@@ -1214,7 +1217,7 @@ fun SimpleTopBar(
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
             }
         },

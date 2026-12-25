@@ -247,7 +247,7 @@ object DownloadStore {
         f.delete()
         val dir = f.parentFile ?: return
         val roots = listOf(publicRoot.absolutePath, privateRoot.absolutePath)
-        if (dir.parentFile?.absolutePath in roots && dir.list().isNullOrEmpty()) dir.delete()
+        if (dir.parentFile?.absolutePath?.let { it in roots } == true && dir.list().isNullOrEmpty()) dir.delete()
     }
 
     fun has(siteKey: String, vodId: String): Boolean =

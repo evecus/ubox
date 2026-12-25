@@ -380,7 +380,7 @@ class JarLoader {
                 ensureDefaultConfig()
                 Loge.i("echo-getSpider loading sp: $k" + if (attempt > 0) " (retry $attempt)" else "")
                 injectProtectedClassLoader(classLoader)
-                val spider = classLoader.loadClass("com.github.catvod.spider.$clsKey").newInstance() as? Spider
+                val spider = classLoader.loadClass("com.github.catvod.spider.$clsKey").getDeclaredConstructor().newInstance() as? Spider
                 if (spider == null) return SpiderNull()
                 spider.siteKey = k
                 spider.initApi(SpiderApi())

@@ -1,6 +1,7 @@
 package com.github.catvod.crawler
 
 import android.app.Activity
+import android.os.Build
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.util.Base64
@@ -18,6 +19,7 @@ import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 class SpiderApi {
 
@@ -46,12 +48,18 @@ class SpiderApi {
         }
     }
 
+    // minSdk 24: API 30 以下仍需通过 WindowManager.defaultDisplay 读取屏幕旋转.
+    @Suppress("DEPRECATION")
     fun getScreenOrientation(): Int {
         try {
             val context = App.get()
             val orientation = context.resources.configuration.orientation
             val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
-            val rotation = wm.defaultDisplay?.rotation ?: Surface.ROTATION_0
+            val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.display?.rotation ?: Surface.ROTATION_0
+            } else {
+                wm.defaultDisplay?.rotation ?: Surface.ROTATION_0
+            }
             if (orientation == Configuration.ORIENTATION_PORTRAIT) {
                 return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
@@ -128,7 +136,7 @@ class SpiderApi {
 
     private fun body(obj: JsonObject): RequestBody {
         val data = obj.get("data")
-        if (data == null || data.isJsonNull) return RequestBody.create(null, "")
+        if (data == null || data.isJsonNull) return "".toRequestBody(null)
         val postType = string(obj, "postType")
         if ("form".equals(postType, ignoreCase = true) && data.isJsonObject) {
             val builder = FormBody.Builder()
@@ -137,7 +145,7 @@ class SpiderApi {
             }
             return builder.build()
         }
-        return RequestBody.create(null, if (data.isJsonPrimitive) data.asString else data.toString())
+        return (if (data.isJsonPrimitive) data.asString else data.toString()).toRequestBody(null)
     }
 
     private fun headers(element: JsonElement?): Headers {

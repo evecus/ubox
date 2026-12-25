@@ -275,8 +275,8 @@ class JsSpider(rawKey: String, val api: String, val dex: Class<*>?) : Spider() {
                     return JSRuntime.loadModule(moduleName) ?: ""
                 }
 
-                override fun moduleNormalizeName(moduleBaseName: String, moduleName: String): String {
-                    return UriUtil.resolve(moduleBaseName, moduleName)
+                override fun moduleNormalizeName(baseModuleName: String, moduleName: String): String {
+                    return UriUtil.resolve(baseModuleName, moduleName)
                 }
             })
         } catch (th: Throwable) {

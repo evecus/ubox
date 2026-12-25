@@ -13,6 +13,7 @@ import okhttp3.MediaType
 import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.MediaType.Companion.toMediaType
@@ -77,12 +78,12 @@ object Connect {
         if (req.getData() != null && req.getPostType() == "json") return getJsonBody(req)
         if (req.getData() != null && req.getPostType() == "form") return getFormBody(req)
         if (req.getData() != null && req.getPostType() == "form-data") return getFormDataBody(req)
-        if (req.getBody() != null && mediaType != null) return RequestBody.create(mediaType, req.getBody() ?: "")
-        return RequestBody.create(null, "")
+        if (req.getBody() != null && mediaType != null) return (req.getBody() ?: "").toRequestBody(mediaType)
+        return "".toRequestBody(null)
     }
 
     private fun getJsonBody(req: Req): RequestBody {
-        return RequestBody.create("application/json".toMediaType(), req.getData().toString())
+        return req.getData().toString().toRequestBody("application/json".toMediaType())
     }
 
     private fun getFormBody(req: Req): RequestBody {

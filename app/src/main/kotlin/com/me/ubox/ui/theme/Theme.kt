@@ -187,6 +187,9 @@ fun Modifier.uboxBackground(): Modifier {
  * 状态栏 / 导航栏图标明暗跟随主题: 浅色主题用深色图标, 深色主题用浅色图标.
  * 系统栏被沉浸式效果隐藏时 (播放器 / 直播全屏) 不影响隐藏逻辑.
  */
+// API 35 弃用了 Window.statusBarColor/navigationBarColor, 但 minSdk 24 的主题配色
+// 仍需按版本设置系统栏底色 (API 35+ 设置依然有效).
+@Suppress("DEPRECATION")
 @Composable
 private fun ThemeSystemBarsEffect(darkTheme: Boolean) {
     val view = LocalView.current

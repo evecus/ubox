@@ -232,19 +232,19 @@ class Global(private val executor: ExecutorService) {
         } catch (ignored: Throwable) {
         }
         return object : Callback {
-            override fun onResponse(call: Call, res: Response) {
+            override fun onResponse(call: Call, response: Response) {
                 // 关键: Response 必须在 executor (QuickJS) 线程读完 body 之后再关闭.
-                // 在 OkHttp 回调线程立即 res.close() 会使 Connect.success 读到已关闭的 body,
+                // 在 OkHttp 回调线程立即 response.close() 会使 Connect.success 读到已关闭的 body,
                 // 从而异步 req 回调只能拿到空 content.
                 try {
                     executor.submit {
                         try {
-                            res.use { complete.call(Connect.success(context, req, it)) }
+                            response.use { complete.call(Connect.success(context, req, it)) }
                         } catch (ignored: Throwable) {
                         }
                     }
                 } catch (ignored: Throwable) {
-                    res.close()
+                    response.close()
                 }
             }
 

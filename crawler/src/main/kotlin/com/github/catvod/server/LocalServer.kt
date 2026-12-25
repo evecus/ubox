@@ -89,10 +89,11 @@ class ControlServer : NanoHTTPD {
 
     private fun serveProxy(session: IHTTPSession): Response {
         LocalServer.ensureStarted()
-        // 对照原版 RemoteServer: params = parms + headers.
+        // 对照原版 RemoteServer: params = 请求参数(含 query/body) + headers.
         // jar 代理从 params 读 range/ua/referer/host, 播放器发给本机的这些头必须透传下去.
+        // NanoHTTPD 2.3.1 的 parms 已弃用, parameters 为等价的 Map<String, List<String>>.
         val params: MutableMap<String, String> = HashMap<String, String>()
-        params.putAll(session.parms)
+        params.putAll(session.parameters.mapValues { (_, values) -> values.firstOrNull().orEmpty() })
         params.putAll(session.headers)
         loge("echo-proxy uri=" + session.uri + " do=" + params["do"] + " go=" + params["go"] + " siteKey=" + params["siteKey"])
         var rs: Array<Any?>? = null

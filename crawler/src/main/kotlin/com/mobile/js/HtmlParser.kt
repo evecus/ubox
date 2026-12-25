@@ -164,7 +164,7 @@ object HtmlParser {
                 if (option.lowercase().contains("style") && res.contains("url(")) {
                     val m = p.matcher(res)
                     if (m.find()) {
-                        res = m.group(1)
+                        res = m.group(1).orEmpty()
                     }
                     if (isNotEmpty(res)) {
                         res = res.replace("^['|\"](.*)['|\"]$".toRegex(), "$1")

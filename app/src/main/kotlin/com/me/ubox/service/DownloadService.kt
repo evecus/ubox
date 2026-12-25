@@ -256,10 +256,20 @@ class DownloadService : Service() {
         }
     }
 
+    /** 退出前台但保留通知 (对应旧 stopForeground(false)); API 33 起用新常量. */
+    @Suppress("DEPRECATION")
+    private fun detachForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            stopForeground(Service.STOP_FOREGROUND_DETACH)
+        } else {
+            stopForeground(false)
+        }
+    }
+
     private fun finishConvert() {
         if (loopJob?.isActive == true) return // 下载还在跑, 通知交给下载流程
         notify.notify(NOTIFY_ID, buildNotification("转换已完成", 100, true))
-        stopForeground(false)
+        detachForeground()
     }
 
     /** 串行下载一个任务里所有等待中的集. */
@@ -337,7 +347,7 @@ class DownloadService : Service() {
         } else {
             if (convertJob?.isActive == true) return // 还在转换, 保持前台
             notify.notify(NOTIFY_ID, buildNotification("全部下载任务已处理", 100, true))
-            stopForeground(false) // 保留通知, 服务可在空闲时被回收
+            detachForeground() // 保留通知, 服务可在空闲时被回收
         }
     }
 

@@ -25,5 +25,5 @@ internal fun jsonNumber(obj: JSONObject?, key: String): Double? {
     return if (d.isFinite()) d else null
 }
 
-internal fun jsonInt(obj: JSONObject, key: String, default: Int = 0): Int =
+internal fun jsonInt(obj: JSONObject?, key: String, default: Int = 0): Int =
     jsonNumber(obj, key)?.toInt() ?: default

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
@@ -34,7 +33,6 @@ import kotlin.coroutines.resumeWithException
  *
  * Transformer 必须在带 Looper 的线程上使用, 这里统一切到主线程; 文件操作在 IO 线程.
  */
-@OptIn(UnstableApi::class)
 object Mp4Converter {
 
     /** 转换成功后的结果. */

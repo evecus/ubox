@@ -36,8 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -536,7 +535,8 @@ fun ConfigImportDialog(
     onDismiss: () -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -555,8 +555,11 @@ fun ConfigImportDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 TvDialogButton(label = "从剪贴板粘贴", onClick = {
-                    val t = clipboard.getText()?.text?.trim() ?: ""
-                    if (t.isNotEmpty()) text = t
+                    scope.launch {
+                        val data = clipboard.getClipEntry()?.clipData
+                        val t = data?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                        if (t.isNotEmpty()) text = t
+                    }
                 })
             }
         },

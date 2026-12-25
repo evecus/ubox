@@ -38,11 +38,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -736,7 +736,7 @@ internal object PlayerIcons {
     val FastForward: ImageVector get() = Icons.Filled.FastForward
     val FastRewind: ImageVector get() = Icons.Filled.FastRewind
     val Brightness: ImageVector get() = Icons.Filled.Brightness6
-    val Volume: ImageVector get() = Icons.Filled.VolumeUp
+    val Volume: ImageVector get() = Icons.AutoMirrored.Filled.VolumeUp
 }
 
 // ================================================================ 弹幕层 + 加载/错误态

@@ -138,8 +138,8 @@ class BilibiliSource(private val http: DanmakuHttpClient) : DanmakuSource {
                         ).joinToString(" ").trim()
                         val label = ep.optString("show_title").ifEmpty { defaultLabel }
                         val durSec = (jsonNumber(ep, "duration") ?: 0.0).div(1000.0).let { ceil(it).toInt() }
-                        val id = ep.opt("id").toString()
-                        val cid = ep.opt("cid").toString()
+                        val id = ep.opt("id")?.toString().orEmpty()
+                        val cid = ep.opt("cid")?.toString().orEmpty()
                         val aid = ep.opt("aid")?.toString().orEmpty()
                         DanmakuEpisodeLink(
                             number = extractEpisodeNumberFromTitle(epTitle.ifEmpty { label }) ?: (idx + 1),
@@ -162,7 +162,7 @@ class BilibiliSource(private val http: DanmakuHttpClient) : DanmakuSource {
                 val pages = (inner?.optJSONArray("pages")).orEmpty()
                 return pages.filter { it.opt("cid") != null }.mapIndexed { idx, p ->
                     val page = jsonNumber(p, "page")?.toInt() ?: (idx + 1)
-                    val cid = p.opt("cid").toString()
+                    val cid = p.opt("cid")?.toString().orEmpty()
                     val dur = jsonNumber(p, "duration")?.toInt() ?: 0
                     DanmakuEpisodeLink(
                         number = page,
@@ -194,7 +194,7 @@ class BilibiliSource(private val http: DanmakuHttpClient) : DanmakuSource {
                     val ep = (data?.optJSONObject("result")?.optJSONArray("episodes")).orEmpty()
                         .firstOrNull { it.opt("id")?.toString() == epId }
                     if (ep != null && ep.opt("cid") != null) {
-                        cid = ep.opt("cid").toString()
+                        cid = ep.opt("cid")?.toString().orEmpty()
                         aid = ep.opt("aid")?.toString().orEmpty()
                         duration = jsonNumber(ep, "duration")?.let { ceil(it / 1000.0) } ?: 0.0
                     }

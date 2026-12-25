@@ -10,6 +10,7 @@ import java.util.HashMap
 object Json {
 
     fun valid(text: String?): Boolean {
+        if (text == null) return false
         return try {
             JSONObject(text)
             true
