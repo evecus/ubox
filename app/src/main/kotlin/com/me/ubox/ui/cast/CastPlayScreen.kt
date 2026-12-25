@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +47,7 @@ import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
 import com.me.ubox.ui.components.KeepScreenOnEffect
 import com.me.ubox.ui.components.TvButton
+import com.me.ubox.ui.components.VideoSurfaceView
 import com.me.ubox.ui.components.resolutionText
 import com.me.ubox.ui.dialogs.DanmuFullSettingDialog
 import com.me.ubox.ui.dialogs.DanmuSearchDialog
@@ -60,7 +63,6 @@ import com.me.ubox.ui.player.fmtTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withFrameNanos
 
 /**
  * TV 被投屏播放页: 精简版点播全屏控制栏 (去掉下一集 / 上一集 / 选集 / 片头尾),
