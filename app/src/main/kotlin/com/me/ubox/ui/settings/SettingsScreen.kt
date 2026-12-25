@@ -520,14 +520,16 @@ fun SettingsScreen() {
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showThemePicker = true },
         )
-        // TV 投屏接收: 默认开启, 关闭后本机不再作为 DLNA 被投屏端, 并结束当前投屏播放.
-        SwitchRow(
-            title = "TV 投屏接收",
-            subtitle = "允许其他设备投屏到本机 (仅 TV 模式生效)",
-            icon = Icons.Filled.Tv,
-            checked = castReceiverOn,
-            onCheckedChange = { v -> com.me.ubox.data.CastPrefs.setReceiverEnabled(v) },
-        )
+        // TV 投屏接收: 仅 TV 模式显示, 默认开启; 关闭后本机不再作为 DLNA 被投屏端, 并结束当前投屏播放.
+        if (remoteMode) {
+            SwitchRow(
+                title = "TV 投屏接收",
+                subtitle = "允许其他设备投屏到本机",
+                icon = Icons.Filled.Tv,
+                checked = castReceiverOn,
+                onCheckedChange = { v -> com.me.ubox.data.CastPrefs.setReceiverEnabled(v) },
+            )
+        }
     }
 
     // ---------------- 播放 ----------------
