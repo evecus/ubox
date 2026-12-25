@@ -59,12 +59,14 @@ fun CastDialog(
     var searching by remember { mutableStateOf(true) }
     var connecting by remember { mutableStateOf<DlnaDevice?>(null) }
     var message by remember { mutableStateOf("") }
+    var relayed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(round) {
         searching = true
         devices.clear()
         message = ""
+        relayed = false
         val found = Channel<DlnaDevice>(Channel.UNLIMITED)
         val collector = launch {
             for (d in found) if (devices.none { it.id == d.id }) devices.add(d)
@@ -107,7 +109,10 @@ fun CastDialog(
                                     message = ""
                                     scope.launch {
                                         try {
-                                            withContext(Dispatchers.IO) { DlnaSender.cast(device, item) }
+                                            val prepared = withContext(Dispatchers.IO) {
+                                                DlnaSender.prepare(device, item).also { DlnaSender.cast(device, it) }
+                                            }
+                                            relayed = Dlna.isLoopback(prepared.url)
                                             onCasted(device.name)
                                         } catch (e: java.io.IOException) {
                                             message = "投屏失败: ${e.message ?: "无法连接设备"}"
@@ -140,9 +145,9 @@ fun CastDialog(
                 if (message.isNotEmpty()) {
                     Text(message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
-                if (media()?.url?.let { Dlna.isLoopback(it) } == true) {
+                if (relayed) {
                     Text(
-                        "此片源经手机中转, 投屏期间请停留在播放页并保持 App 在前台",
+                        "此片源有防盗链或需要自定义请求头, 将经手机 ubox 代理播放, 投屏期间请保持 App 在前台",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),

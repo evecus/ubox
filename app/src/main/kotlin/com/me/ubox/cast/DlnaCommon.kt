@@ -22,6 +22,8 @@ data class CastMedia(
     val headers: Map<String, String> = emptyMap(),
     val mimeType: String? = null,
     val startMs: Long = 0L,
+    /** 直链被普通电视拒播时的本机代理兜底地址; 投屏时会换成局域网 IP. */
+    val proxyUrl: String = "",
 )
 
 object Dlna {

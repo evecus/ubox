@@ -2,8 +2,8 @@ package com.me.ubox.data
 
 import com.me.ubox.engine.EngineClient
 import org.json.JSONObject
+import java.net.URLDecoder
 import java.net.URLEncoder
-import java.util.Locale
 
 /** 播放信息 (对照 Flutter 版 PlayInfo). */
 class PlayInfo(
@@ -11,8 +11,10 @@ class PlayInfo(
     val headers: Map<String, String>,
     /** 爬虫 playerContent 自带的弹幕地址 (原版 info.optString("danmaku", "")). */
     val danmaku: String = "",
-    /** 直出 m3u8 的本地代理备用地址; 直出失败时由 VodViewModel 自动降级, 空表示不可降级. */
-    val proxyUrl: String = "",
+    /** 投屏判定用原始直链 (从本地代理还原); 空时回退到 [url]. */
+    val castUrl: String = "",
+    /** 原始直链对应的源站请求头 (供投屏判定是否需要自定义头). */
+    val castHeaders: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -82,11 +84,17 @@ object PlayResolver {
             if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
                 headers["User-Agent"] = Http.DEFAULT_UA
             }
+            // 投屏判定用原始直链: 本机始终走代理, 从代理参数还原源站地址与请求头,
+            // 供 DlnaSender 判断能否把直链直接交给电视.
+            val (castUrl, castHeaders) = unwrapProxy(url, headers)
+            // 本机代理地址自带源站头参数, 不再把源站头重复发给 127.0.0.1 (避免覆盖 query 中的 Referer).
+            val localHeaders = if (url.contains("/proxy?")) emptyMap() else headers
             PlayInfo(
                 url = url,
-                headers = headers,
+                headers = localHeaders,
                 danmaku = normalizeDanmaku(JsonUtil.optStringOrNull(json, "danmaku") ?: ""),
-                proxyUrl = m3u8ProxyUrl(url, headers, serverAddress),
+                castUrl = castUrl,
+                castHeaders = castHeaders,
             )
         } catch (_: Exception) {
             null
@@ -94,27 +102,30 @@ object PlayResolver {
     }
 
     /**
-     * 直出 m3u8 的本地代理备用地址 (对应 GoProxy.itv 的 go=live).
-     * 仅对 http(s) 的 .m3u8/.m3u 直链生成; 直出失败时由 VodViewModel 自动降级重试,
-     * 由代理重写分片/EXT-X-KEY 地址并逐条补源站 Referer/UA/Origin/Cookie.
+     * 从本机代理地址还原原始直链与请求头, 供投屏直连使用.
+     * 支持 go=live (m3u8 重写代理) 与 do=js (JS 源代理) 的 url/referer/ua/origin/cookie 查询参数;
+     * 拆不出 http(s) 直链时原样返回, 由投屏侧兜底处理.
      */
-    private fun m3u8ProxyUrl(url: String, headers: Map<String, String>, serverAddress: String): String {
-        if (serverAddress.isEmpty()) return ""
-        val path = url.substringBefore('?').lowercase(Locale.ROOT)
-        if (!path.endsWith(".m3u8") && !path.endsWith(".m3u")) return ""
-        val sb = StringBuilder("$serverAddress/proxy?go=live&type=m3u8&url=")
-            .append(URLEncoder.encode(url, "UTF-8"))
-        appendProxyHeader(sb, headers, "Referer", "referer")
-        appendProxyHeader(sb, headers, "User-Agent", "ua")
-        appendProxyHeader(sb, headers, "Origin", "origin")
-        appendProxyHeader(sb, headers, "Cookie", "cookie")
-        return sb.toString()
-    }
-
-    private fun appendProxyHeader(sb: StringBuilder, headers: Map<String, String>, from: String, to: String) {
-        val value = headers.entries.firstOrNull { it.key.equals(from, true) }?.value ?: return
-        if (value.isEmpty()) return
-        sb.append('&').append(to).append('=').append(URLEncoder.encode(value, "UTF-8"))
+    private fun unwrapProxy(url: String, headers: Map<String, String>): Pair<String, Map<String, String>> {
+        val marker = "/proxy?"
+        val q = url.indexOf(marker)
+        if (q < 0) return url to headers
+        val params = HashMap<String, String>()
+        for (part in url.substring(q + marker.length).split('&')) {
+            val eq = part.indexOf('=')
+            if (eq <= 0) continue
+            val k = runCatching { URLDecoder.decode(part.substring(0, eq), "UTF-8") }.getOrNull() ?: continue
+            val v = runCatching { URLDecoder.decode(part.substring(eq + 1), "UTF-8") }.getOrNull() ?: continue
+            params[k] = v
+        }
+        val raw = params["url"] ?: return url to headers
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) return url to headers
+        val merged = headers.toMutableMap()
+        for ((key, name) in listOf("referer" to "Referer", "ua" to "User-Agent", "origin" to "Origin", "cookie" to "Cookie")) {
+            val value = params[key]
+            if (!value.isNullOrEmpty() && !merged.keys.any { it.equals(name, true) }) merged[name] = value
+        }
+        return raw to merged
     }
 
     /** 数组形式的 url: 逐项替换 proxy:// / video:// 后取第一个含 http 的地址. */

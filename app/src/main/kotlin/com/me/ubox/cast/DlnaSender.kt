@@ -121,12 +121,67 @@ object DlnaSender {
         null
     }
 
+    /**
+     * 投屏地址决策:
+     *  - 片源直链无防盗链、无需自定义请求头 → 把原始直链交给电视, 不经过手机代理;
+     *  - 需要防盗链 / 自定义请求头 → 电视无法携带, 只能用手机上的 ubox 代理播放.
+     * 判定按电视的真实请求条件 (不带任何自定义头) 探测主地址及 m3u8 首个分片.
+     */
+    fun prepare(device: DlnaDevice, media: CastMedia): CastMedia {
+        if (media.proxyUrl.isEmpty()) return media
+        val direct = media.url
+        if (!direct.contains("/proxy?") && directPlayable(direct)) {
+            return media.copy(headers = emptyMap())
+        }
+        val ip = localIpFor(device) ?: return media
+        return media.copy(url = Dlna.rewriteLoopback(media.proxyUrl, ip), headers = emptyMap())
+    }
+
+    /** 不带自定义头探测直链 (含 m3u8 首个分片) 是否可直接播放. */
+    private fun directPlayable(url: String): Boolean {
+        val body = probe(url, range = false) ?: return false
+        if (!body.trimStart('\ufeff').startsWith("#EXTM3U")) return true
+        val first = body.lineSequence().map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: return true
+        val segment = try {
+            java.net.URI(url).resolve(first).toString()
+        } catch (_: Exception) {
+            return false
+        }
+        if (!segment.startsWith("http://") && !segment.startsWith("https://")) return false
+        return probe(segment, range = true) != null
+    }
+
+    /** 按普通电视条件 (无自定义请求头) 探测; 200/206/416 视为可达, 返回最多 16KB 正文. */
+    private fun probe(url: String, range: Boolean): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 1800
+            conn.readTimeout = 1800
+            conn.requestMethod = "GET"
+            if (range) conn.setRequestProperty("Range", "bytes=0-0")
+            val code = conn.responseCode
+            if (code !in 200..299 && code != 416) return null
+            if (code == 416) return ""
+            read(conn.inputStream, 16 * 1024)
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { conn?.errorStream?.close() }
+            conn?.disconnect()
+        }
+    }
+
+    private fun localIpFor(device: DlnaDevice): String? {
+        val target = URL(device.controlUrl)
+        return Dlna.localAddressFor(InetAddress.getByName(target.host), target.port)
+    }
+
     /** 把 [media] 投到 [device] 并开始播放; 失败抛 [IOException] (消息可直接展示). */
     fun cast(device: DlnaDevice, media: CastMedia) {
         val url = if (Dlna.isLoopback(media.url)) {
-            val target = URL(device.controlUrl)
-            val ip = Dlna.localAddressFor(InetAddress.getByName(target.host), target.port)
-                ?: throw IOException("无法确定本机局域网地址")
+            val ip = localIpFor(device) ?: throw IOException("无法确定本机局域网地址")
             Dlna.rewriteLoopback(media.url, ip)
         } else {
             media.url

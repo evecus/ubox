@@ -213,7 +213,7 @@ object GoProxy {
             if (u.startsWith("data:") || u.startsWith("blob:")) return u
             val baseUri = URI(b.trim())
             val urlUri = URI(u)
-            val proxyUrl = LocalServer.getAddress(true) + "proxy?go=live&type=" + type + headerQuery(params) + "&url="
+            val proxyUrl = proxyBase(params) + "proxy?go=live&type=" + type + headerQuery(params) + "&url="
             if (u.startsWith("http://") || u.startsWith("https://")) {
                 proxyUrl + URLEncoder.encode(urlUri.toString(), "UTF-8")
             } else if (u.startsWith("://")) {
@@ -227,6 +227,20 @@ object GoProxy {
             SpiderDebug.log(e)
             null
         }
+    }
+
+    /**
+     * 重写 m3u8 分片地址时使用请求方的 Host:
+     * 本机播放拿到 127.0.0.1, 局域网投屏兜底拿到手机 LAN IP, 否则电视会拿 127.0.0.1 请求自己.
+     */
+    private fun proxyBase(params: Map<String, String>): String {
+        val host = params.entries.firstOrNull { it.key.equals("host", true) }?.value?.trim().orEmpty()
+        if (host.isNotEmpty() && !host.contains('/') && !host.any { it.isWhitespace() } &&
+            !host.startsWith("127.0.0.1") && !host.startsWith("localhost")
+        ) {
+            return "http://$host/"
+        }
+        return LocalServer.getAddress(true)
     }
 
     private fun headerQuery(params: Map<String, String>): String {

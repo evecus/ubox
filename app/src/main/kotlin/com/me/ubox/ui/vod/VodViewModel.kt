@@ -115,9 +115,8 @@ class VodViewModel(
     private var currentRequest: PlayRequest? = null
     private var surface: android.view.Surface? = null
 
-    /** 直出优先的解析结果 (含 m3u8 本地代理备用地址) 与本集是否已降级过. */
+    /** 当前解析结果 (供投屏还原原始直链与源站请求头). */
     private var lastPlayInfo: com.me.ubox.data.PlayInfo? = null
-    private var proxyFallbackUsed = false
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -225,12 +224,6 @@ class VodViewModel(
 
         override fun onError(code: Int, message: String) {
             _loading.value = false
-            // 直出 m3u8 播放失败: 先自动降级到本地代理重试一次 (同一集/同一进度, 不切线路).
-            if (!proxyFallbackUsed && lastPlayInfo?.proxyUrl?.isNotEmpty() == true) {
-                proxyFallbackUsed = true
-                viewModelScope.launch { reopenWithProxy() }
-                return
-            }
             // 还有没试过的线路就自动换到下一条, 全部失败才显示错误.
             if (tryAutoSwitchFlag()) return
             _error.value = message
@@ -389,7 +382,6 @@ class VodViewModel(
         // 换集期间清掉旧地址, 避免投屏投出上一集.
         currentRequest = null
         lastPlayInfo = null
-        proxyFallbackUsed = false
         _loading.value = true
         _error.value = ""
         startSkipApplied = false
@@ -428,37 +420,6 @@ class VodViewModel(
             engine.open(request)
             if (startPlay) engine.play()
             _loading.value = false
-        } catch (e: Exception) {
-            _loading.value = false
-            if (tryAutoSwitchFlag()) return
-            _error.value = "播放失败: ${com.me.ubox.ui.ErrorText.of(e, "请重试或换源")}"
-        }
-    }
-
-    /**
-     * 直出 m3u8 失败后的自动降级: 同一集、同一起始进度, 只把地址换成
-     * PlayResolver 预生成的 go=live 本地代理地址 (重写分片/KEY 并逐条补头).
-     * 代理也失败时才走 tryAutoSwitchFlag / 显示错误.
-     */
-    private fun reopenWithProxy() {
-        val info = lastPlayInfo ?: return
-        val proxyUrl = info.proxyUrl
-        val prev = currentRequest ?: return
-        if (proxyUrl.isEmpty()) return
-        _loading.value = true
-        _error.value = ""
-        val retry = PlayRequest(
-            url = proxyUrl,
-            // GoProxy 已从 URL 查询参数还原源站请求头, 不再重复注入.
-            headers = emptyMap(),
-            mimeType = inferMimeType(info.url),
-            startMs = prev.startMs,
-            live = prev.live,
-        )
-        currentRequest = retry
-        try {
-            engine.open(retry)
-            engine.play()
         } catch (e: Exception) {
             _loading.value = false
             if (tryAutoSwitchFlag()) return
@@ -728,17 +689,24 @@ class VodViewModel(
 
     // ================= 投屏 =================
 
-    /** 当前这一集的投屏内容; 还没解析出地址时返回 null. */
+    /**
+     * 当前这一集的投屏内容; 还没解析出地址时返回 null.
+     * [url] 为还原出的源站直链, [proxyUrl] 为本机 ubox 代理地址:
+     * 由 DlnaSender 判断直链是否无需自定义请求头即可播放, 否则改用 ubox 代理.
+     */
     fun castMedia(): CastMedia? {
         val request = currentRequest ?: return null
         if (isLocalMode || _error.value.isNotEmpty()) return null
+        val info = lastPlayInfo
+        val url = info?.castUrl?.takeIf { it.isNotEmpty() } ?: request.url
         return CastMedia(
-            url = request.url,
+            url = url,
             title = "$title · ${epName()}",
-            headers = request.headers,
-            mimeType = request.mimeType,
+            headers = info?.castHeaders?.takeIf { it.isNotEmpty() } ?: request.headers,
+            mimeType = inferMimeType(url),
             // 还没起播时沿用续播位置.
             startMs = engine.currentPosition.takeIf { it > 0 } ?: request.startMs,
+            proxyUrl = request.url,
         )
     }
 
