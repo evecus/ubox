@@ -2,6 +2,8 @@ package com.me.ubox.data
 
 import com.me.ubox.engine.EngineClient
 import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.Locale
 
 /** 播放信息 (对照 Flutter 版 PlayInfo). */
 class PlayInfo(
@@ -9,6 +11,8 @@ class PlayInfo(
     val headers: Map<String, String>,
     /** 爬虫 playerContent 自带的弹幕地址 (原版 info.optString("danmaku", "")). */
     val danmaku: String = "",
+    /** 直出 m3u8 的本地代理备用地址; 直出失败时由 VodViewModel 自动降级, 空表示不可降级. */
+    val proxyUrl: String = "",
 )
 
 /**
@@ -78,10 +82,39 @@ object PlayResolver {
             if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
                 headers["User-Agent"] = Http.DEFAULT_UA
             }
-            PlayInfo(url, headers, danmaku = normalizeDanmaku(JsonUtil.optStringOrNull(json, "danmaku") ?: ""))
+            PlayInfo(
+                url = url,
+                headers = headers,
+                danmaku = normalizeDanmaku(JsonUtil.optStringOrNull(json, "danmaku") ?: ""),
+                proxyUrl = m3u8ProxyUrl(url, headers, serverAddress),
+            )
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * 直出 m3u8 的本地代理备用地址 (对应 GoProxy.itv 的 go=live).
+     * 仅对 http(s) 的 .m3u8/.m3u 直链生成; 直出失败时由 VodViewModel 自动降级重试,
+     * 由代理重写分片/EXT-X-KEY 地址并逐条补源站 Referer/UA/Origin/Cookie.
+     */
+    private fun m3u8ProxyUrl(url: String, headers: Map<String, String>, serverAddress: String): String {
+        if (serverAddress.isEmpty()) return ""
+        val path = url.substringBefore('?').lowercase(Locale.ROOT)
+        if (!path.endsWith(".m3u8") && !path.endsWith(".m3u")) return ""
+        val sb = StringBuilder("$serverAddress/proxy?go=live&type=m3u8&url=")
+            .append(URLEncoder.encode(url, "UTF-8"))
+        appendProxyHeader(sb, headers, "Referer", "referer")
+        appendProxyHeader(sb, headers, "User-Agent", "ua")
+        appendProxyHeader(sb, headers, "Origin", "origin")
+        appendProxyHeader(sb, headers, "Cookie", "cookie")
+        return sb.toString()
+    }
+
+    private fun appendProxyHeader(sb: StringBuilder, headers: Map<String, String>, from: String, to: String) {
+        val value = headers.entries.firstOrNull { it.key.equals(from, true) }?.value ?: return
+        if (value.isEmpty()) return
+        sb.append('&').append(to).append('=').append(URLEncoder.encode(value, "UTF-8"))
     }
 
     /** 数组形式的 url: 逐项替换 proxy:// / video:// 后取第一个含 http 的地址. */

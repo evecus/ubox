@@ -115,6 +115,10 @@ class VodViewModel(
     private var currentRequest: PlayRequest? = null
     private var surface: android.view.Surface? = null
 
+    /** 直出优先的解析结果 (含 m3u8 本地代理备用地址) 与本集是否已降级过. */
+    private var lastPlayInfo: com.me.ubox.data.PlayInfo? = null
+    private var proxyFallbackUsed = false
+
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
@@ -221,6 +225,12 @@ class VodViewModel(
 
         override fun onError(code: Int, message: String) {
             _loading.value = false
+            // 直出 m3u8 播放失败: 先自动降级到本地代理重试一次 (同一集/同一进度, 不切线路).
+            if (!proxyFallbackUsed && lastPlayInfo?.proxyUrl?.isNotEmpty() == true) {
+                proxyFallbackUsed = true
+                viewModelScope.launch { reopenWithProxy() }
+                return
+            }
             // 还有没试过的线路就自动换到下一条, 全部失败才显示错误.
             if (tryAutoSwitchFlag()) return
             _error.value = message
@@ -378,6 +388,8 @@ class VodViewModel(
         }
         // 换集期间清掉旧地址, 避免投屏投出上一集.
         currentRequest = null
+        lastPlayInfo = null
+        proxyFallbackUsed = false
         _loading.value = true
         _error.value = ""
         startSkipApplied = false
@@ -396,6 +408,7 @@ class VodViewModel(
             return
         }
         startDanmaku(info.danmaku)
+        lastPlayInfo = info
         try {
             // 起始位置: 优先续播, 其次片头跳过. 内核就绪后自行 seek.
             val startMs = when {
@@ -415,6 +428,37 @@ class VodViewModel(
             engine.open(request)
             if (startPlay) engine.play()
             _loading.value = false
+        } catch (e: Exception) {
+            _loading.value = false
+            if (tryAutoSwitchFlag()) return
+            _error.value = "播放失败: ${com.me.ubox.ui.ErrorText.of(e, "请重试或换源")}"
+        }
+    }
+
+    /**
+     * 直出 m3u8 失败后的自动降级: 同一集、同一起始进度, 只把地址换成
+     * PlayResolver 预生成的 go=live 本地代理地址 (重写分片/KEY 并逐条补头).
+     * 代理也失败时才走 tryAutoSwitchFlag / 显示错误.
+     */
+    private fun reopenWithProxy() {
+        val info = lastPlayInfo ?: return
+        val proxyUrl = info.proxyUrl
+        val prev = currentRequest ?: return
+        if (proxyUrl.isEmpty()) return
+        _loading.value = true
+        _error.value = ""
+        val retry = PlayRequest(
+            url = proxyUrl,
+            // GoProxy 已从 URL 查询参数还原源站请求头, 不再重复注入.
+            headers = emptyMap(),
+            mimeType = inferMimeType(info.url),
+            startMs = prev.startMs,
+            live = prev.live,
+        )
+        currentRequest = retry
+        try {
+            engine.open(retry)
+            engine.play()
         } catch (e: Exception) {
             _loading.value = false
             if (tryAutoSwitchFlag()) return

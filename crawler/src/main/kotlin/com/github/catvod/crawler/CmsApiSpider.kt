@@ -20,7 +20,8 @@ import java.util.regex.Pattern
  *       整源 10s 死线；相关性过滤 + 精确命中优先排序。
  * 详情：?ac=videolist&ids=<vod_id>，无直链时降级抓 {origin}/index.php/vod/detail/id/{id}.html；
  *       多线路中优先把含 .m3u8 直链的线路排到最前。
- * 播放：直链 + 源站 Referer/UA；m3u8 经本地 GoProxy 重写分片与 KEY 地址。
+ * 播放：直链 + 源站 Referer/UA；m3u8 直出原始地址 (直出优先), 由播放器统一注入 header,
+ *       失败时由 PlayResolver/VodViewModel 自动降级到本地 GoProxy 重写分片与 KEY 地址。
  */
 class CmsApiSpider : Spider() {
 
@@ -140,19 +141,11 @@ class CmsApiSpider : Spider() {
         val referer = if (origin.isNotEmpty()) "$origin/" else ""
         val header = JSONObject().put("User-Agent", UA)
         if (referer.isNotEmpty()) header.put("Referer", referer)
-        val result = JSONObject().put("header", header).put("parse", 0)
-        // m3u8 走本地 GoProxy: 重写分片与 EXT-X-KEY 地址为带同源请求头的代理地址
-        // (等价于 libretv 的 /api/proxy?url= 重写), 避免相对分片 / 防盗链导致播放失败.
-        val path = url.substringBefore('?').lowercase(Locale.ROOT)
-        if (path.endsWith(".m3u8") || path.endsWith(".m3u")) {
-            val proxy = StringBuilder("proxy://go=live&type=m3u8&url=").append(enc(url))
-            if (referer.isNotEmpty()) proxy.append("&referer=").append(enc(referer))
-            proxy.append("&ua=").append(enc(UA))
-            result.put("url", proxy.toString())
-        } else {
-            result.put("url", url)
-        }
-        return result.toString()
+        // 直出优先: m3u8 与 mp4 一样返回原始地址 + 源站 Referer/UA,
+        // 由播放器 (PlayerHttp) 把 header 注入主列表/子列表/分片/KEY 全部请求.
+        // 若直出失败 (防盗链、非规范相对分片、BOM、跨域 KEY 等), PlayResolver 会给出
+        // 对应的 proxy://go=live 备用地址, VodViewModel 自动降级重试一次.
+        return JSONObject().put("header", header).put("parse", 0).put("url", url).toString()
     }
 
     // ---------------------------------------------------------------- 内部实现
