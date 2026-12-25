@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -148,6 +149,7 @@ fun SettingsScreen() {
     var engine by remember { mutableStateOf("") }
     var showHomeRecPicker by remember { mutableStateOf(false) }
     var showSiteFilter by remember { mutableStateOf(false) }
+    val castReceiverOn by com.me.ubox.data.CastPrefs.receiverEnabled.collectAsStateWithLifecycle()
     val cacheOn by ConfigCache.enabled.collectAsStateWithLifecycle()
     val cacheRevision by ConfigCache.revision.collectAsStateWithLifecycle()
     val siteBlacklist by SiteFilter.keywords.collectAsStateWithLifecycle()
@@ -517,6 +519,14 @@ fun SettingsScreen() {
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { showThemePicker = true },
+        )
+        // TV 投屏接收: 默认开启, 关闭后本机不再作为 DLNA 被投屏端, 并结束当前投屏播放.
+        SwitchRow(
+            title = "TV 投屏接收",
+            subtitle = "允许其他设备投屏到本机 (仅 TV 模式生效)",
+            icon = Icons.Filled.Tv,
+            checked = castReceiverOn,
+            onCheckedChange = { v -> com.me.ubox.data.CastPrefs.setReceiverEnabled(v) },
         )
     }
 
@@ -913,11 +923,12 @@ fun SettingsScreen() {
     }
 }
 
-/** 开关行 (缓存配置 / 弹幕开关 / 随机颜色). */
+/** 开关行 (TV 投屏接收 / 缓存配置 / 播放换线 / 弹幕开关 / 随机颜色). */
 @Composable
 private fun SwitchRow(
     title: String,
     subtitle: String? = null,
+    icon: ImageVector = Icons.Outlined.Palette,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -928,7 +939,7 @@ private fun SwitchRow(
         } else {
             null
         },
-        leadingContent = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+        leadingContent = { Icon(icon, contentDescription = null) },
         trailingContent = {
             Switch(
                 checked = checked,

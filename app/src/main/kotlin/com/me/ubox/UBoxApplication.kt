@@ -5,6 +5,7 @@ import com.github.catvod.server.LocalServer
 import com.mobile.js.App
 import com.me.ubox.data.Ctx
 import com.me.ubox.data.ApiSourceStore
+import com.me.ubox.data.CastPrefs
 import com.me.ubox.data.ConfigCache
 import com.me.ubox.data.HomePrefs
 import com.me.ubox.data.SiteFilter
@@ -41,6 +42,7 @@ class UBoxApplication : Application() {
         SiteFilter.load()
         ConfigCache.load()
         ApiSourceStore.load()
+        CastPrefs.load()
         LiveStore.init()
     }
 }

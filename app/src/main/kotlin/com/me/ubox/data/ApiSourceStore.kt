@@ -16,7 +16,7 @@ import org.json.JSONObject
  * 解析为 type=5 的虚拟 Site（key 加 "cms_" 前缀避免与点播站点冲突），
  * 由引擎侧 CmsApiSpider 统一处理搜索 / 详情 / 播放（对齐 libretv）。
  *
- * 默认不启用搜索；用户在设置页打开独立开关后，采集站才并入搜索源列表。
+ * 默认启用搜索（独立开关默认开启，用户可在设置页关闭）；开启后采集站并入搜索源列表。
  * 不内置任何默认过滤规则，仅受用户设置的站源黑名单（SiteFilter）约束。
  */
 object ApiSourceStore {
@@ -31,7 +31,7 @@ object ApiSourceStore {
     private val _url = MutableStateFlow("")
     val url: StateFlow<String> = _url.asStateFlow()
 
-    private val _enabled = MutableStateFlow(false)
+    private val _enabled = MutableStateFlow(true)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _sites = MutableStateFlow<List<Site>>(emptyList())
@@ -40,7 +40,7 @@ object ApiSourceStore {
     /** 启动时从本地恢复地址、开关与已解析源列表，并立即登记到引擎站点表。 */
     fun load() {
         _url.value = prefs.getString(PREF_URL, "") ?: ""
-        _enabled.value = prefs.getBoolean(PREF_ENABLED, false)
+        _enabled.value = prefs.getBoolean(PREF_ENABLED, true)
         _sites.value = parseSites(prefs.getString(PREF_SITES, "") ?: "")
         // 不依赖点播配置加载: 纯采集站模式重启后搜索/详情/播放直接可用.
         EngineClient.registerCmsSites(_sites.value.map { it.toJson() })

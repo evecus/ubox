@@ -72,6 +72,7 @@ import com.me.ubox.ui.theme.UBoxTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -85,11 +86,14 @@ class MainActivity : ComponentActivity() {
                 TvMode.isTV.collect { applyOrientation(it) }
             }
         }
-        // 被投屏: 仅 TV 模式 (遥控器), 且 App 在前台时可被发现.
+        // 被投屏: 仅 TV 模式 (遥控器), 且 App 在前台时可被发现;
+        // 同时受设置页 "TV 投屏接收" 开关控制, 关闭时立即停止接收并结束当前投屏播放.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    TvMode.isRemote.collect { if (it) CastReceiver.start() else CastReceiver.stop() }
+                    combine(TvMode.isRemote, com.me.ubox.data.CastPrefs.receiverEnabled) { remote, enabled ->
+                        remote && enabled
+                    }.collect { on -> if (on) CastReceiver.start() else CastReceiver.stop() }
                 } finally {
                     CastReceiver.stop()
                 }
