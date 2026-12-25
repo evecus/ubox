@@ -133,6 +133,14 @@ fun LiveScreen(
     val scaleType by vm.scaleType.collectAsStateWithLifecycle()
 
     var showPasswordDialog by remember { mutableStateOf<Int?>(null) }
+    var showCast by remember { mutableStateOf(false) }
+    val onCastRequested: () -> Unit = {
+        if (vm.castMedia() == null) {
+            AppSnackbar.show("当前频道不支持投屏（仅 http(s) 的 m3u8/TS 直链）")
+        } else {
+            showCast = true
+        }
+    }
 
     LaunchedEffect(Unit) { vm.bootstrap() }
 
@@ -203,6 +211,7 @@ fun LiveScreen(
             videoAspectRatio = videoAspectRatio,
             scaleType = scaleType,
             onPasswordNeeded = { showPasswordDialog = it },
+            onCast = onCastRequested,
         )
 
         else -> PhoneLiveLayout(
@@ -219,6 +228,19 @@ fun LiveScreen(
             videoAspectRatio = videoAspectRatio,
             scaleType = scaleType,
             onPasswordNeeded = { showPasswordDialog = it },
+            onCast = onCastRequested,
+        )
+    }
+
+    if (showCast) {
+        CastDialog(
+            media = vm::castMedia,
+            onCasted = { device ->
+                showCast = false
+                vm.pauseForCast()
+                AppSnackbar.show("已投屏到 $device")
+            },
+            onDismiss = { showCast = false },
         )
     }
 
@@ -371,21 +393,21 @@ private fun LiveErrorHint(error: String, onRetry: () -> Unit) {
     }
 }
 
-/** 播放器下方 52dp 信息栏: 频道名 (bold) —— 对照 NovaBox live_info_bar. */
+/** 播放器下方 52dp 信息栏: 频道名 (bold) + 右侧「投屏」按钮 —— 对照 NovaBox live_info_bar. */
 @Composable
-private fun LiveInfoBar(vm: LiveViewModel, tablet: Boolean) {
+private fun LiveInfoBar(vm: LiveViewModel, tablet: Boolean, onCast: () -> Unit) {
     val currentChannel by vm.currentChannel.collectAsStateWithLifecycle()
     val noSource by vm.noSource.collectAsStateWithLifecycle()
     val text = when {
         noSource -> "未配置直播源"
         else -> currentChannel?.channelName ?: "请选择频道"
     }
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
             .padding(start = if (tablet) 14.dp else 16.dp, end = 8.dp),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
@@ -394,7 +416,21 @@ private fun LiveInfoBar(vm: LiveViewModel, tablet: Boolean) {
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Bold,
             fontSize = if (tablet) 16.sp else 18.sp,
+            modifier = Modifier.weight(1f),
         )
+        OutlinedButton(
+            onClick = onCast,
+            modifier = Modifier.pageFocusGuard().height(34.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Cast,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("投屏", fontSize = 13.sp, maxLines = 1)
+        }
     }
 }
 
@@ -601,6 +637,7 @@ private fun PhoneLiveLayout(
     videoAspectRatio: Float,
     scaleType: Int,
     onPasswordNeeded: (Int) -> Unit,
+    onCast: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxWidth().weight(if (fullscreen) 1f else 2f)) {
@@ -614,7 +651,7 @@ private fun PhoneLiveLayout(
             )
         }
         if (!fullscreen) {
-            LiveInfoBar(vm = vm, tablet = false)
+            LiveInfoBar(vm = vm, tablet = false, onCast = onCast)
             Box(modifier = Modifier.weight(3f)) {
                 LiveChannelArea(
                     vm = vm,
@@ -650,6 +687,7 @@ private fun TabletLiveLayout(
     videoAspectRatio: Float,
     scaleType: Int,
     onPasswordNeeded: (Int) -> Unit,
+    onCast: () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(if (fullscreen) 1f else 0.72f).fillMaxHeight()) {
@@ -664,7 +702,7 @@ private fun TabletLiveLayout(
         }
         if (!fullscreen) {
             Column(modifier = Modifier.weight(0.28f).fillMaxHeight()) {
-                LiveInfoBar(vm = vm, tablet = true)
+                LiveInfoBar(vm = vm, tablet = true, onCast = onCast)
                 Box(modifier = Modifier.weight(1f)) {
                     LiveChannelArea(
                         vm = vm,
@@ -700,7 +738,6 @@ private fun BoxScope.TouchPlayerArea(
 ) {
     val overlayVisible by vm.overlayVisible.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
-    var showCast by remember { mutableStateOf(false) }
 
     LiveVideo(
         vm = vm,
@@ -723,33 +760,14 @@ private fun BoxScope.TouchPlayerArea(
             tablet = tablet,
             onPlayPause = { vm.togglePlayPause(); vm.toggleOverlay() },
             onRefresh = { vm.refreshChannel(); vm.toggleOverlay() },
-            onCast = {
-                if (vm.castMedia() == null) {
-                    AppSnackbar.show("当前频道不支持投屏（仅 http(s) 的 m3u8/TS 直链）")
-                } else {
-                    vm.hideOverlay()
-                    showCast = true
-                }
-            },
             onFullscreen = { vm.toggleFullscreen() },
             onBack = { vm.exitFullscreen() },
             onDismiss = { vm.hideOverlay() },
         )
     }
-    if (showCast) {
-        CastDialog(
-            media = vm::castMedia,
-            onCasted = { device ->
-                showCast = false
-                vm.pauseForCast()
-                AppSnackbar.show("已投屏到 $device")
-            },
-            onDismiss = { showCast = false },
-        )
-    }
 }
 
-/** 直播控制浮层: 左上返回 (仅全屏) + 右上投屏 + 中央播放/暂停 + 左下刷新 + 右下全屏. */
+/** 直播控制浮层: 左上返回 (仅全屏) + 中央播放/暂停 + 左下刷新 + 右下全屏. */
 @Composable
 private fun BoxScope.LiveControlOverlay(
     playing: Boolean,
@@ -757,7 +775,6 @@ private fun BoxScope.LiveControlOverlay(
     tablet: Boolean,
     onPlayPause: () -> Unit,
     onRefresh: () -> Unit,
-    onCast: () -> Unit,
     onFullscreen: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit,
@@ -780,13 +797,6 @@ private fun BoxScope.LiveControlOverlay(
                 onClick = onBack,
             )
         }
-        OverlayIconButton(
-            imageVector = Icons.Filled.Cast,
-            size = action,
-            padding = pad,
-            modifier = Modifier.align(Alignment.TopEnd),
-            onClick = onCast,
-        )
         OverlayIconButton(
             imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
             size = center,
