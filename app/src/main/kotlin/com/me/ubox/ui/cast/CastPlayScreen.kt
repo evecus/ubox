@@ -70,8 +70,10 @@ fun CastPlayScreen(vm: CastPlayViewModel = viewModel()) {
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { vm::playOrPause }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> { vm::play }
                     KeyEvent.KEYCODE_MEDIA_PAUSE -> { vm::pause }
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { { vm.seekBy(-10) } }
-                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { { vm.seekBy(10) } }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND ->
+                        if (state.live) ({}) else { { vm.seekBy(-10) } }
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ->
+                        if (state.live) ({}) else { { vm.seekBy(10) } }
                     else -> return@onPreviewKeyEvent false
                 }
                 if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
@@ -107,17 +109,26 @@ fun CastPlayScreen(vm: CastPlayViewModel = viewModel()) {
                     .padding(horizontal = 32.dp, vertical = 16.dp),
             ) {
                 Text(state.title.ifEmpty { "投屏播放" }, color = Color.White, fontSize = 20.sp, maxLines = 1)
-                LinearProgressIndicator(
-                    progress = {
-                        if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                )
-                Text(
-                    "${fmtTime(state.positionMs)} / ${fmtTime(state.durationMs)}" + if (state.playing) "" else "  已暂停",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                )
+                if (state.live) {
+                    Text(
+                        "直播" + if (state.playing) "" else "  已暂停",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = {
+                            if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    )
+                    Text(
+                        "${fmtTime(state.positionMs)} / ${fmtTime(state.durationMs)}" + if (state.playing) "" else "  已暂停",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                    )
+                }
             }
         }
     }

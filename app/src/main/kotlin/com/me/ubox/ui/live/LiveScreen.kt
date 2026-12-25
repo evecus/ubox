@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
@@ -88,6 +89,7 @@ import com.me.ubox.data.live.LiveChannelGroup
 import com.me.ubox.data.live.LiveChannelItem
 import com.me.ubox.ui.AppShell
 import com.me.ubox.ui.AppSnackbar
+import com.me.ubox.ui.cast.CastDialog
 import com.me.ubox.ui.components.Badge
 import com.me.ubox.ui.components.ImmersiveSystemBarsEffect
 import com.me.ubox.ui.components.KeepScreenOnEffect
@@ -698,6 +700,7 @@ private fun BoxScope.TouchPlayerArea(
 ) {
     val overlayVisible by vm.overlayVisible.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
+    var showCast by remember { mutableStateOf(false) }
 
     LiveVideo(
         vm = vm,
@@ -720,14 +723,33 @@ private fun BoxScope.TouchPlayerArea(
             tablet = tablet,
             onPlayPause = { vm.togglePlayPause(); vm.toggleOverlay() },
             onRefresh = { vm.refreshChannel(); vm.toggleOverlay() },
+            onCast = {
+                if (vm.castMedia() == null) {
+                    AppSnackbar.show("当前频道不支持投屏（仅 http(s) 的 m3u8/TS 直链）")
+                } else {
+                    vm.hideOverlay()
+                    showCast = true
+                }
+            },
             onFullscreen = { vm.toggleFullscreen() },
             onBack = { vm.exitFullscreen() },
             onDismiss = { vm.hideOverlay() },
         )
     }
+    if (showCast) {
+        CastDialog(
+            media = vm::castMedia,
+            onCasted = { device ->
+                showCast = false
+                vm.pauseForCast()
+                AppSnackbar.show("已投屏到 $device")
+            },
+            onDismiss = { showCast = false },
+        )
+    }
 }
 
-/** 直播控制浮层: 左上返回 (仅全屏) + 中央播放/暂停 + 左下刷新 + 右下全屏. */
+/** 直播控制浮层: 左上返回 (仅全屏) + 右上投屏 + 中央播放/暂停 + 左下刷新 + 右下全屏. */
 @Composable
 private fun BoxScope.LiveControlOverlay(
     playing: Boolean,
@@ -735,6 +757,7 @@ private fun BoxScope.LiveControlOverlay(
     tablet: Boolean,
     onPlayPause: () -> Unit,
     onRefresh: () -> Unit,
+    onCast: () -> Unit,
     onFullscreen: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit,
@@ -757,6 +780,13 @@ private fun BoxScope.LiveControlOverlay(
                 onClick = onBack,
             )
         }
+        OverlayIconButton(
+            imageVector = Icons.Filled.Cast,
+            size = action,
+            padding = pad,
+            modifier = Modifier.align(Alignment.TopEnd),
+            onClick = onCast,
+        )
         OverlayIconButton(
             imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
             size = center,

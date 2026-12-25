@@ -127,6 +127,9 @@ object DlnaSender {
      *  - 需要防盗链 / 自定义请求头 → 电视无法携带, 只能用手机上的 ubox 代理播放.
      * 判定按电视的真实请求条件 (不带任何自定义头) 探测主地址及 m3u8 首个分片.
      */
+    /**
+     * 投屏前判定: 直播不设代理, 直接投原始直链; 点播才按防盗链探测决定是否经手机 ubox 代理.
+     */
     fun prepare(device: DlnaDevice, media: CastMedia): CastMedia {
         if (media.proxyUrl.isEmpty()) return media
         val direct = media.url
@@ -152,7 +155,7 @@ object DlnaSender {
         return probe(segment, range = true) != null
     }
 
-    /** 按普通电视条件 (无自定义请求头) 探测; 200/206/416 视为可达, 返回最多 16KB 正文. */
+    /** 按普通电视条件 (无自定义请求头) 探测; 200/206/416 视为可达. */
     private fun probe(url: String, range: Boolean): String? {
         var conn: HttpURLConnection? = null
         return try {
@@ -191,6 +194,7 @@ object DlnaSender {
             mapOf(
                 Dlna.HEADER_MEDIA_HEADERS to Dlna.encodeHeaders(media.headers),
                 Dlna.HEADER_START_MS to media.startMs.toString(),
+                Dlna.HEADER_LIVE to if (media.live) "1" else "0",
             )
         } else {
             emptyMap()

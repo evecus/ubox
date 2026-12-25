@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 
 data class CastPlayState(
     val title: String = "",
+    val live: Boolean = false,
     val playing: Boolean = false,
     val buffering: Boolean = true,
     val positionMs: Long = 0L,
@@ -104,14 +105,15 @@ class CastPlayViewModel : ViewModel() {
         request = next
         ended = false
         val media = next.media
-        _state.value = CastPlayState(title = media.title)
+        _state.value = CastPlayState(title = media.title, live = media.live)
         try {
             engine.open(
                 PlayRequest(
                     url = media.url,
                     headers = media.headers,
                     mimeType = media.mimeType ?: inferMimeType(media.url),
-                    startMs = media.startMs,
+                    startMs = if (media.live) 0L else media.startMs,
+                    live = media.live,
                 )
             )
             engine.play()
@@ -129,6 +131,7 @@ class CastPlayViewModel : ViewModel() {
     }
 
     fun seekTo(ms: Long) {
+        if (_state.value.live) return
         val duration = engine.duration
         engine.seekTo(if (duration > 0) ms.coerceIn(0L, duration) else ms.coerceAtLeast(0L))
     }

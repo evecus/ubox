@@ -276,6 +276,7 @@ class DlnaRenderer(
                     headers = Dlna.decodeHeaders(r.headers[Dlna.HEADER_MEDIA_HEADERS].orEmpty()),
                     mimeType = mime?.takeIf { it.contains("mpegurl", true) },
                     startMs = r.headers[Dlna.HEADER_START_MS]?.toLongOrNull() ?: 0L,
+                    live = r.headers[Dlna.HEADER_LIVE] == "1",
                 )
                 currentMedia = media
                 handler.onSetMedia(media)

@@ -24,6 +24,8 @@ data class CastMedia(
     val startMs: Long = 0L,
     /** 直链被普通电视拒播时的本机代理兜底地址; 投屏时会换成局域网 IP. */
     val proxyUrl: String = "",
+    /** 直播流: 接收端不显示进度/跳转. */
+    val live: Boolean = false,
 )
 
 object Dlna {
@@ -38,6 +40,7 @@ object Dlna {
     /** UBox 之间的扩展请求头 (随 SetAVTransportURI 发送, 其它设备会忽略). */
     const val HEADER_MEDIA_HEADERS = "x-ubox-headers"
     const val HEADER_START_MS = "x-ubox-start"
+    const val HEADER_LIVE = "x-ubox-live"
     const val MODEL_NAME = "UBox"
 
     private const val MAX_XML = 256 * 1024

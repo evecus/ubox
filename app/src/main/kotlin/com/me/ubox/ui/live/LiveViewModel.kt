@@ -364,6 +364,36 @@ class LiveViewModel : ViewModel() {
         engine.play()
     }
 
+    // ================= 投屏 (仅 http(s) 的 m3u8 / TS 直链) =================
+
+    /** 当前频道的投屏内容; 非 http(s) m3u8/TS 直链返回 null. */
+    fun castMedia(): com.me.ubox.cast.CastMedia? {
+        val item = _currentChannel.value ?: return null
+        val direct = item.url.trim()
+        if (!isCastableLiveUrl(direct)) return null
+        val headers = item.getHeaders()
+        return com.me.ubox.cast.CastMedia(
+            url = direct,
+            title = item.channelName,
+            headers = headers,
+            mimeType = inferMimeType(direct),
+            startMs = 0L,
+            live = true,
+        )
+    }
+
+    private fun isCastableLiveUrl(url: String): Boolean {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return false
+        val path = url.substringBefore('?').substringBefore('#').lowercase(java.util.Locale.ROOT)
+        return path.endsWith(".m3u8") || path.endsWith(".m3u") || path.endsWith(".ts")
+    }
+
+    /** 投屏成功后暂停本机直播, 避免手机与电视两路声音. */
+    fun pauseForCast() {
+        engine.pause()
+        _playing.value = false
+    }
+
     fun playPreSource() {
         val item = _currentChannel.value ?: return
         item.preSource()
