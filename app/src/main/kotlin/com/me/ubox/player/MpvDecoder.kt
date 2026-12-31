@@ -23,7 +23,7 @@ import java.util.zip.ZipInputStream
  *
  * 与 [SoftDecoder] (NextLib FFmpeg 软解) 的差别:
  *   - 软解组件体积小, 应用启动时自动下载; mpv 组件 30MB 级, 只手动触发;
- *   - so 来源是 mpv-android release APK 里解出的 lib/<abi>/*.so (平铺, 无目录层级);
+ *   - so 来源是 mpv-android release APK 里解出的 lib/<abi> 目录 (平铺, 无目录层级);
  *   - 加载后由 [MpvEngine] 通过 is.xyz.mpv.MPVLib 使用.
  *
  * 升级 mpv-android 时必须同时更新: [VERSION], [SHA256].
