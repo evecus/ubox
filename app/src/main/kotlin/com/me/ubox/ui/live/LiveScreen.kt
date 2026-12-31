@@ -781,10 +781,10 @@ private fun BoxScope.LiveControlOverlay(
     onBack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val icon = if (tablet) 44.dp else 40.dp
-    val center = if (tablet) 64.dp else 56.dp
-    val action = if (tablet) 40.dp else 36.dp
-    val pad = if (tablet) 10.dp else 8.dp
+    val icon = if (tablet) 68.dp else 56.dp
+    val center = if (tablet) 88.dp else 72.dp
+    val action = if (tablet) 68.dp else 56.dp
+    val pad = if (tablet) 8.dp else 6.dp
     Box(
         modifier = Modifier
             .matchParentSize()
