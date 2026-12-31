@@ -43,13 +43,16 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         @Volatile
         private var sessionObserved = false
 
-        /**
-         * 会话生命周期锁: libplayer.so 的 JNI 入口一旦在错误状态下被调用就 **exit(1)** 杀进程
+        /** 会话生命周期锁: libplayer.so 的 JNI 入口一旦在错误状态下被调用就 **exit(1)** 杀进程
          * (die() 不是异常, 无法捕获), 所以 create/init/destroy/attachSurface 必须串行,
          * 杜绝 "claimSession 进行中另一线程 attachSurface" 这类 CHECK_MPV_INIT 死法.
          * 注意锁内绝不触发 listener 回调 (事件线程的 observer 回调也不需要拿这把锁).
          */
         private val sessionLock = Any()
+
+        /** 加载序号: stop() / 下一次 open() 都会自增, 使仍在途的 HLS 快照回调作废. */
+        @Volatile
+        private var loadSeq = 0
     }
 
     override var listener: PlayerListener? = null
@@ -373,7 +376,20 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         )
         // 起始位置: "start" 选项作用于下一次 loadfile (seek 进度秒级精度足够).
         MPVLib.setPropertyString("start", if (request.startMs > 0) "${request.startMs / 1000.0}" else "0")
-        MPVLib.command(arrayOf("loadfile", request.url, "replace"))
+        // HLS 先做播放列表静态化 (MpvHls): 服务器对 ffmpeg 指纹的请求常返回降级滑动窗口
+        // (mpv 判为 live: duration=窗口长度, time-pos 回跳), 而 OkHttp/Exo 拿到完整 VOD 列表.
+        // 非直播引擎才处理; 失败/非 HLS/真直播 → 原地址直载, 行为与直连一致.
+        val seq = ++loadSeq
+        val onLoad = { finalUrl: String ->
+            synchronized(sessionLock) {
+                if (owned && seq == loadSeq) MPVLib.command(arrayOf("loadfile", finalUrl, "replace"))
+            }
+        }
+        if (live) {
+            onLoad(request.url)
+        } else {
+            MpvHls.prepare(request.url, ua, rest, onLoad)
+        }
     }
 
     override fun play() {
@@ -390,6 +406,7 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         pendingLoad = false
         ready = false
         eof = false
+        loadSeq++ // 使仍在途的 HLS 快照回调作废, 防止 stop 后又冒出一次 loadfile.
         MPVLib.command(arrayOf("stop"))
         listener?.onBuffering(false)
     }
