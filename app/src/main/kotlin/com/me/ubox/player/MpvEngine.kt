@@ -2,11 +2,17 @@ package com.me.ubox.player
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import android.view.Surface
 import com.me.ubox.data.Ctx
 import com.me.ubox.data.Http
 import `is`.xyz.mpv.MPVLib
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * mpv (libmpv) 内核, 实现 [PlayerEngine]. 需要 [MpvDecoder] 组件先就绪.
@@ -55,6 +61,22 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         /** 加载序号: stop() / 下一次 open() 都会自增, 使仍在途的 HLS 快照回调作废. */
         @Volatile
         private var loadSeq = 0
+
+        /** 当前会话的渲染路径是否为 mediacodec_embed 直渲 (vo/hwdec 可运行时切换, mpv 自动重建 VO). */
+        @Volatile
+        private var renderEmbed = false
+
+        /** 弱 GPU 设备 (GLES2 或 armv7a 整机): vo=gpu 建得出 EGL 上下文但画不出视频帧 (黑屏有声),
+         * 且部分 ROM 会虚报 GLES 版本, 所以 armv7a 设备一律按弱 GPU 处理. */
+        @Volatile
+        private var glesLow = false
+
+        /** 切换渲染路径: embed=true 走 mediacodec_embed 直渲 (完全不经过 GL), false 走 vo=gpu. */
+        private fun applyRenderMode(embed: Boolean) {
+            renderEmbed = embed
+            MPVLib.setPropertyString("vo", if (embed) "mediacodec_embed,gpu" else "gpu")
+            MPVLib.setPropertyString("hwdec", if (embed) "mediacodec-embed" else "mediacodec")
+        }
     }
 
     override var listener: PlayerListener? = null
@@ -82,6 +104,14 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
 
     /** 本媒体项是否已上报过错误 (去重). */
     private var errorReported = false
+
+    /** 当前媒体项的视频输出是否已确认正常 (看门狗 [scheduleVideoCheck] 判定). */
+    private var videoOk = false
+
+    /** 当前媒体项是否已重试过另一条渲染路径. */
+    private var renderRetried = false
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
     private var durationSec = 0.0
@@ -186,6 +216,7 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
                         ready = true
                         listener?.onReady()
                     }
+                    scheduleVideoCheck(loadSeq)
                 }
                 MPVLib.MpvEvent.MPV_EVENT_SHUTDOWN -> {
                     // 会话被外部销毁 (理论上只有 release 路径), 当作失去持有权处理.
@@ -204,6 +235,49 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
             ERROR_PLAYBACK,
             if (pendingLoad) "播放失败: mpv 无法加载该地址" else "播放失败: 播放中断",
         )
+    }
+
+    /**
+     * 视频输出看门狗: FILE_LOADED 后 4s 检查视频输出是否就绪. mpv 的 VO 初始化失败时
+     * 不报错, 而是静默禁掉视频轨继续放音频 (表现即"黑屏有声"). 判定:
+     *   - has-video: 无视频轨的源直接通过;
+     *   - vo-configured: 视频输出是否成功初始化;
+     *   - hwdec-current: 弱 GPU 设备上必须是 MediaCodec 系 (软解帧在弱 GPU 上没有可用的渲染路径).
+     * 失败 → 切换另一条渲染路径 (embed ↔ gpu) 重试一次; 再失败 → 上报错误提示切换 Exo 内核.
+     */
+    private fun scheduleVideoCheck(seq: Int) {
+        scope.launch {
+            delay(4000)
+            var retry = false
+            var fail = false
+            synchronized(sessionLock) {
+                if (owned && !stopping && !eof && !errorReported && seq == loadSeq) {
+                    val voCfg = MPVLib.getPropertyBoolean("vo-configured") == true
+                    val hw = MPVLib.getPropertyString("hwdec-current")
+                    val hasVideo = MPVLib.getPropertyBoolean("has-video")
+                    videoOk = (hasVideo == false) ||
+                        (voCfg && (!glesLow || (hw != null && hw.startsWith("mediacodec"))))
+                    Log.i(
+                        "ubox-mpv",
+                        "video check: configured=$voCfg hwdec=$hw hasVideo=$hasVideo ok=$videoOk",
+                    )
+                    if (!videoOk && !renderRetried) {
+                        renderRetried = true
+                        retry = true
+                    } else if (!videoOk) {
+                        errorReported = true
+                        fail = true
+                    }
+                }
+            }
+            if (retry) {
+                applyRenderMode(!renderEmbed)
+                scheduleVideoCheck(seq)
+            } else if (fail) {
+                listener?.onBuffering(false)
+                listener?.onError(ERROR_PLAYBACK, "播放失败: mpv 视频输出在本机不可用, 请切换 Exo 内核")
+            }
+        }
     }
 
     /** 视频参数变化 → 上报尺寸 (语义与 ExoEngine 对齐: 编码宽高 + 旋转角 + 像素宽高比). */
@@ -236,24 +310,23 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
             MPVLib.addObserver(observer)
             if (!sessionCreated) {
                 MPVLib.create(Ctx.app)
-                // 渲染路径按设备 GPU 能力分流:
-                // - GLES3+: vo=gpu (libplacebo 渲染) + hwdec=mediacodec (AImageReader + GL interop),
-                //   与官方 mpv-android (MPVView/BaseMPVView) 对齐.
-                // - GLES2 (老 armv7 TV 盒子): gpu 路径建得出 EGL 上下文但 libplacebo 画不出视频帧,
-                //   表现为"黑屏有声". 走 mediacodec_embed 直渲: MediaCodec 直接输出到 wid 的
-                //   Surface, 完全不经过 GL; ",gpu" 只是 vo 初始化失败的兜底.
+                // 渲染路径按设备能力分流 (applyRenderMode):
+                // - GLES3+ 且非 armv7a: vo=gpu (libplacebo 渲染) + hwdec=mediacodec (AImageReader
+                //   + GL interop), 与官方 mpv-android (MPVView/BaseMPVView) 对齐.
+                // - GLES2 / armv7a TV 盒子: gpu 路径建得出 EGL 上下文但 libplacebo 画不出视频帧,
+                //   表现为"黑屏有声", 且部分 ROM 虚报 GLES 版本 → armv7a 一律走 mediacodec_embed
+                //   直渲: MediaCodec 直接输出到 wid 的 Surface, 完全不经过 GL.
                 val gles = (Ctx.app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
                     ?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
-                if (gles >= 0x30000) {
-                    MPVLib.setOptionString("vo", "gpu")
-                    MPVLib.setOptionString("gpu-context", "android")
-                    MPVLib.setOptionString("opengl-es", "yes")
-                    MPVLib.setOptionString("hwdec", "mediacodec")
-                } else {
-                    Log.i("ubox-mpv", "GLES ${gles shr 16}.${gles and 0xffff} < 3.0, vo=mediacodec_embed")
-                    MPVLib.setOptionString("vo", "mediacodec_embed,gpu")
-                    MPVLib.setOptionString("hwdec", "mediacodec-embed")
-                }
+                val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
+                glesLow = gles < 0x30000 || abi == "armeabi-v7a"
+                Log.i(
+                    "ubox-mpv",
+                    "GLES ${gles shr 16}.${gles and 0xffff}, abi=$abi → vo=${if (glesLow) "mediacodec_embed" else "gpu"}",
+                )
+                applyRenderMode(!glesLow)
+                MPVLib.setOptionString("gpu-context", "android")
+                MPVLib.setOptionString("opengl-es", "yes")
                 MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
                 MPVLib.setOptionString("ao", "audiotrack,opensles")
                 MPVLib.setOptionString("osc", "no")
@@ -317,6 +390,8 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         pendingLoad = false
         stopping = false
         errorReported = false
+        videoOk = false
+        renderRetried = false
         durationSec = 0.0
         cacheSec = 0.0
         synchronized(posLock) {
@@ -375,6 +450,8 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         pendingLoad = true
         stopping = false
         errorReported = false
+        videoOk = false
+        renderRetried = false
         durationSec = 0.0
         cacheSec = 0.0
         listener?.onBuffering(true)
