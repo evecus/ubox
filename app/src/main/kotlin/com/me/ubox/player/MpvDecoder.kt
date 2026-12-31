@@ -65,6 +65,10 @@ object MpvDecoder {
     private val _state = MutableStateFlow(State.MISSING)
     val state: StateFlow<State> get() = _state.asStateFlow()
 
+    /** 最近一次失败的原因 (设置页展示; 重试时清空). */
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> get() = _error.asStateFlow()
+
     val ready: Boolean get() = _state.value == State.READY
 
     /** 当前 **进程** 的架构 (64 位芯片 + 32 位系统的盒子要用 v7a). */
@@ -82,6 +86,7 @@ object MpvDecoder {
             return
         }
         _state.value = State.DOWNLOADING
+        _error.value = null
         scope.launch {
             try {
                 // noBackupFilesDir: so 不进系统备份; 必须是内部存储, SD 卡上的 so 无法加载.
@@ -99,22 +104,43 @@ object MpvDecoder {
             } catch (e: Throwable) {
                 // UnsatisfiedLinkError 是 Error, 所以捕获 Throwable.
                 Log.w(TAG, "mpv unavailable", e)
+                _error.value = e.message ?: e::class.java.simpleName
                 _state.value = State.FAILED
             }
         }
     }
 
     private suspend fun download(abi: String): ByteArray {
+        // 多 CDN 镜像: jsdelivr 国内时常不通, fastly/testingcf 是它的独立入口;
+        // 无论哪个镜像, 内容都过 SHA-256, 镜像被污染也只会校验失败而不会装错.
         val urls = listOf(
             "https://cdn.jsdelivr.net/gh/evecus/ubox@libmpv/$abi.zip",
+            "https://fastly.jsdelivr.net/gh/evecus/ubox@libmpv/$abi.zip",
+            "https://testingcf.jsdelivr.net/gh/evecus/ubox@libmpv/$abi.zip",
             "https://raw.githubusercontent.com/evecus/ubox/libmpv/$abi.zip",
         )
+        val failures = mutableListOf<String>()
         for (url in urls) {
-            val bytes = Http.getBytes(url, long = true) ?: continue
+            val bytes = try {
+                Http.getBytes(url, long = true)
+            } catch (e: Throwable) {
+                null
+            }
+            if (bytes == null) {
+                failures.add("${hostOf(url)} 请求失败")
+                continue
+            }
             if (sha256(bytes) == SHA256[abi]) return bytes
             Log.w(TAG, "checksum mismatch: $url")
+            failures.add("${hostOf(url)} 校验不符")
         }
-        error("download failed")
+        error("下载失败 (${failures.joinToString("; ")})")
+    }
+
+    private fun hostOf(url: String): String = try {
+        java.net.URI(url).host
+    } catch (_: Exception) {
+        url
     }
 
     private fun sha256(bytes: ByteArray): String =

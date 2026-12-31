@@ -168,6 +168,7 @@ fun SettingsScreen() {
     val kernel by com.me.ubox.player.PlayerPrefs.mode.collectAsStateWithLifecycle()
     val softState by SoftDecoder.state.collectAsStateWithLifecycle()
     val mpvState by MpvDecoder.state.collectAsStateWithLifecycle()
+    val mpvError by MpvDecoder.error.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
     var showDanmuApi by remember { mutableStateOf(false) }
@@ -586,7 +587,8 @@ fun SettingsScreen() {
                         MpvDecoder.State.MISSING -> "未下载 (约 30MB), 点击下载"
                         MpvDecoder.State.DOWNLOADING -> "下载中…"
                         MpvDecoder.State.READY -> "已就绪"
-                        MpvDecoder.State.FAILED -> "下载或加载失败, 点击重试"
+                        MpvDecoder.State.FAILED ->
+                            "下载或加载失败: ${mpvError ?: "原因未知"}, 点击重试"
                         MpvDecoder.State.UNSUPPORTED -> "当前设备架构不支持"
                     },
                 )
