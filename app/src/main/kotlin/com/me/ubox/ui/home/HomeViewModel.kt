@@ -92,6 +92,12 @@ class HomeViewModel : ViewModel() {
     private var started = false
     private var bootstrapped = false
 
+    /** 启动时正在恢复上次保存的点播配置: 期间首页只显示加载中. */
+    private var restoring = false
+
+    /** 启动恢复后的首次加载: 等分类返回后 Tab 栏和内容一起出现. */
+    private var holdTabs = false
+
     /** 是否配置了点播源 (仅控制站源切换入口; 首页豆瓣热播不依赖点播源). */
     val hasSites: Boolean
         get() = ConfigStore.loaded.value != null &&
@@ -127,15 +133,11 @@ class HomeViewModel : ViewModel() {
 
     private suspend fun onConfigChanged(first: Boolean) {
         if (!hasSites) {
-            // 无点播源时首页仍可用: 展示内置豆瓣默认 Tab (主页/热播电影/热播剧集/热播综艺/热播动漫),
-            // 全部直连豆瓣, 不依赖站源; 采集站虚拟源只参与搜索, 不冒充首页站源.
             _site.value = null
             loadedConfigUrl = null
-            _tabs.value = DOUBAN_TABS
-            _selectedTab.value = 0
-            _tabStates.value = emptyMap()
-            reloadHomeTab()
-            bootstrap()
+            // 有已保存的点播地址: 先等它加载出结果, 不提前显示豆瓣页.
+            if (bootstrap()) return
+            if (!restoring) showDoubanHome()
             return
         }
         val configUrl = ConfigStore.loaded.value!!.url
@@ -158,25 +160,49 @@ class HomeViewModel : ViewModel() {
     }
 
     /**
-     * 启动自动恢复上次保存的点播配置 (对照原版 bootstrap).
-     * 后台执行, 不阻塞首页豆瓣热播, 也不显示"请导入 TVBox 配置"引导;
-     * 加载成功后 ConfigStore.loaded 变化会驱动 onConfigChanged 切到点播源与分类 Tab.
+     * 无点播源时首页仍可用: 展示内置豆瓣默认 Tab (主页/热播电影/热播剧集/热播综艺/热播动漫),
+     * 全部直连豆瓣, 不依赖站源; 采集站虚拟源只参与搜索, 不冒充首页站源.
      */
-    private fun bootstrap() {
-        if (bootstrapped || ConfigStore.loaded.value != null) return
+    private suspend fun showDoubanHome() {
+        _tabs.value = DOUBAN_TABS
+        _selectedTab.value = 0
+        _tabStates.value = emptyMap()
+        reloadHomeTab()
+    }
+
+    /**
+     * 启动自动恢复上次保存的点播配置 (对照原版 bootstrap), 返回是否已开始恢复.
+     * 恢复期间 Tab 为空 (首页显示加载中); 成功后 ConfigStore.loaded 变化驱动
+     * onConfigChanged 显示点播源内容, 失败才回退到豆瓣页.
+     */
+    private fun bootstrap(): Boolean {
+        if (bootstrapped || ConfigStore.loaded.value != null) return false
         bootstrapped = true
         val url = ConfigStore.loadUrl()
-        if (url.isEmpty()) return
+        if (url.isEmpty()) return false
+        restoring = true
+        holdTabs = true
+        _tabs.value = emptyList()
+        _tabStates.value = emptyMap()
         viewModelScope.launch {
-            ConfigStore.applyInput(url, useCache = true)
+            val (ok, msg) = ConfigStore.applyInput(url, useCache = true)
+            restoring = false
+            if (!ok && !hasSites) {
+                holdTabs = false
+                _message.value = msg
+                showDoubanHome()
+            }
         }
+        return true
     }
 
     // ---------------------------------------------------------------- 数据加载
 
     private suspend fun loadHomeContent() {
         val site = _site.value
-        _tabs.value = listOf(HomeTab("my0", "主页"))
+        val hold = holdTabs
+        holdTabs = false
+        _tabs.value = if (hold) emptyList() else listOf(HomeTab("my0", "主页"))
         _selectedTab.value = 0
         _tabStates.value = emptyMap()
         if (site == null) {
