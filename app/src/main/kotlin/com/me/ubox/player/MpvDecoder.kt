@@ -92,6 +92,26 @@ object MpvDecoder {
         return abis.firstOrNull()?.takeIf { it in SHA256 }
     }
 
+    /**
+     * 启动时自动加载本地已下载的组件 (不下载): 目录里有完整 so 就直接 System.load,
+     * 否则保持 MISSING 等用户在设置页手动下载. 下载永远只走 [ensure] (手动).
+     */
+    fun loadCached() {
+        if (_state.value != State.MISSING) return
+        val abi = abi() ?: return
+        scope.launch {
+            try {
+                val dir = File(File(Ctx.app.noBackupFilesDir, "mpv"), "$VERSION/$abi")
+                if (!LIBS.all { File(dir, it).isFile }) return@launch
+                load(dir)
+                _state.value = State.READY
+            } catch (e: Throwable) {
+                // 加载失败 = 本地副本损坏: 删掉, 回到 MISSING 等手动重下.
+                Log.w(TAG, "mpv cached load failed", e)
+            }
+        }
+    }
+
     /** 本地有就加载, 没有就下载后加载. 手动触发 (设置页), 进行中或已就绪时忽略. */
     fun ensure() {
         if (_state.value == State.READY || _state.value == State.DOWNLOADING) return

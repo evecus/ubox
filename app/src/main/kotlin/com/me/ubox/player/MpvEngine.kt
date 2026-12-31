@@ -96,6 +96,27 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
     @Volatile
     private var vidAspect = 0.0
 
+    // ---- 滑动窗口流 (无 EXT-X-ENDLIST 的 HLS, mpv 判为 live) 的进度单调聚合 ----
+    // 这类流 mpv 的 time-pos/duration 随窗口滚动: 播一段时间后 time-pos 回跳归零、
+    // duration 保持窗口长度, 上层进度条就会"跑满 → 重置 → 循环". 处理: 检测到
+    // time-pos 大幅回跳时把上一段累计进 [posOffset], 上层看到的 pos/duration 单调递增.
+    // 正常点播 time-pos 单调, posOffset 恒为 0, 行为与直接读 mpv 完全一致.
+    private val posLock = Any()
+    private var posOffset = 0.0
+    private var lastRawPos = 0.0
+
+    /** 用户 seek 后的宽限期截止 (elapsedRealtime): 期内回跳是 seek 的正常表现, 不补偿. */
+    private var seekGraceUntil = 0L
+
+    /** 聚合后的绝对位置 (秒); 属性暂不可用时保持上次值. 调用方须持 [posLock] 或容忍近似值. */
+    private fun aggregatePosLocked(): Double = lastRawPos + posOffset
+
+    private fun updateRawPosLocked(raw: Double) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now >= seekGraceUntil && raw < lastRawPos - 1.5) posOffset += lastRawPos
+        lastRawPos = raw
+    }
+
     // ---------------------------------------------------------------- 事件
 
     private val observer = object : MPVLib.EventObserver {
@@ -228,13 +249,12 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
             // 注意: 这里不能发 stop 压制上一个持有者的内容 —— stop 引发的 idle 事件是
             // 异步到达的, 会赶在 open() 的 loadfile 之后触发"加载失败"误报.
             // open() 的 loadfile replace 本身就会顶掉旧内容.
-            // 直播低延迟: 小读-ahead + 小 demuxer 缓存; 点播恢复默认 (缓存大, 抗卡顿).
+            // 直播低延迟: 小读-ahead + 小 demuxer 缓存.
+            // 点播: 保持 mpv 默认缓冲 (readahead / demuxer-max-bytes 默认值就是为点播设计的);
+            // 限制 readahead 会让 HLS 源频繁欠载, 表现为每隔几秒卡一下.
             if (live) {
                 MPVLib.setPropertyString("demuxer-readahead-secs", "1")
                 MPVLib.setPropertyString("demuxer-max-bytes", "33554432")
-            } else {
-                MPVLib.setPropertyString("demuxer-readahead-secs", "1")
-                MPVLib.setPropertyString("demuxer-max-bytes", "157286400")
             }
             if (!sessionObserved) {
                 listOf(
@@ -280,15 +300,21 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
     override val isPlaying: Boolean get() = isPlayingNow()
 
     override val currentPosition: Long
-        get() = if (!owned) 0L else {
-            MPVLib.getPropertyDouble("time-pos")?.let { (it * 1000).toLong().coerceAtLeast(0L) } ?: 0L
+        get() = if (!owned) 0L else synchronized(posLock) {
+            val raw = MPVLib.getPropertyDouble("time-pos")
+            if (raw != null) updateRawPosLocked(raw)
+            (aggregatePosLocked() * 1000).toLong().coerceAtLeast(0L)
         }
 
     override val duration: Long
-        get() = (durationSec * 1000).toLong().coerceAtLeast(0L)
+        get() = if (!owned) 0L else synchronized(posLock) {
+            ((durationSec + posOffset) * 1000).toLong().coerceAtLeast(0L)
+        }
 
     override val bufferedPosition: Long
-        get() = (cacheSec * 1000).toLong().coerceAtLeast(0L)
+        get() = if (!owned) 0L else synchronized(posLock) {
+            ((cacheSec + posOffset) * 1000).toLong().coerceAtLeast(0L)
+        }
 
     override val wantsPlay: Boolean get() = owned && !pauseFlag
 
@@ -307,6 +333,11 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
 
     override fun open(request: PlayRequest) {
         claimSession()
+        synchronized(posLock) {
+            posOffset = 0.0
+            lastRawPos = 0.0
+            seekGraceUntil = 0L
+        }
         ready = false
         eof = false
         pendingLoad = true
@@ -350,7 +381,13 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
 
     override fun seekTo(ms: Long) {
         if (!owned) return
-        MPVLib.command(arrayOf("seek", "${ms / 1000.0}", "absolute"))
+        synchronized(posLock) {
+            // 上层给的是聚合绝对位置; mpv 只认窗口内的 raw 位置, 做反变换.
+            val raw = ms / 1000.0 - posOffset
+            if (raw < 0) return
+            seekGraceUntil = android.os.SystemClock.elapsedRealtime() + 4000
+            MPVLib.command(arrayOf("seek", "$raw", "absolute"))
+        }
     }
 
     override fun setSpeed(speed: Float) {
