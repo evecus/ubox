@@ -1,5 +1,7 @@
 package com.me.ubox.player
 
+import android.app.ActivityManager
+import android.content.Context
 import android.util.Log
 import android.view.Surface
 import com.me.ubox.data.Ctx
@@ -234,12 +236,24 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
             MPVLib.addObserver(observer)
             if (!sessionCreated) {
                 MPVLib.create(Ctx.app)
-                // 渲染: gpu + android context + GLES, 硬解 MediaCodec (失败 mpv 自动回退内置 FFmpeg 软解).
-                // 选项与官方 mpv-android (MPVView/BaseMPVView) 对齐.
-                MPVLib.setOptionString("vo", "gpu")
-                MPVLib.setOptionString("gpu-context", "android")
-                MPVLib.setOptionString("opengl-es", "yes")
-                MPVLib.setOptionString("hwdec", "mediacodec")
+                // 渲染路径按设备 GPU 能力分流:
+                // - GLES3+: vo=gpu (libplacebo 渲染) + hwdec=mediacodec (AImageReader + GL interop),
+                //   与官方 mpv-android (MPVView/BaseMPVView) 对齐.
+                // - GLES2 (老 armv7 TV 盒子): gpu 路径建得出 EGL 上下文但 libplacebo 画不出视频帧,
+                //   表现为"黑屏有声". 走 mediacodec_embed 直渲: MediaCodec 直接输出到 wid 的
+                //   Surface, 完全不经过 GL; ",gpu" 只是 vo 初始化失败的兜底.
+                val gles = (Ctx.app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                    ?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
+                if (gles >= 0x30000) {
+                    MPVLib.setOptionString("vo", "gpu")
+                    MPVLib.setOptionString("gpu-context", "android")
+                    MPVLib.setOptionString("opengl-es", "yes")
+                    MPVLib.setOptionString("hwdec", "mediacodec")
+                } else {
+                    Log.i("ubox-mpv", "GLES ${gles shr 16}.${gles and 0xffff} < 3.0, vo=mediacodec_embed")
+                    MPVLib.setOptionString("vo", "mediacodec_embed,gpu")
+                    MPVLib.setOptionString("hwdec", "mediacodec-embed")
+                }
                 MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
                 MPVLib.setOptionString("ao", "audiotrack,opensles")
                 MPVLib.setOptionString("osc", "no")
