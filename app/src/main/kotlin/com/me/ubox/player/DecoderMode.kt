@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 解码方式设置 (设置页 → 播放 → 解码方式), 点播与直播共用.
  *
- * 每项 = 视频解码策略 (内核固定为 ExoPlayer; FFmpeg 软解见 [SoftDecoder]):
+ * 每项 = 视频解码策略 (仅 ExoPlayer 内核使用, 见 [PlayerPrefs]; FFmpeg 软解见 [SoftDecoder]):
  *   auto  自动: 硬解 MediaCodec → 软解 MediaCodec (c2) → FFmpeg 逐级兜底,
  *         运行时解码失败再强制降一级 (软 MediaCodec → FFmpeg);
  *   hard  硬解: 只用硬件 MediaCodec, 无回退;
