@@ -34,8 +34,8 @@ object MpvDecoder {
 
     private const val TAG = "MpvDecoder"
 
-    /** mpv-android release tag (日期命名), 同时用作下载分支与本地目录版本. */
-    private const val VERSION = "2026-09-17"
+    /** mpv-android release tag (日期命名). 本地目录版本带上补丁号: ELF 改名逻辑变化时 bump 强制重装. */
+    private const val VERSION = "2026-09-17.2"
 
     /** 各架构 zip 的 SHA-256 (内容 = mpv-android release APK 的 lib/<abi> 下全部 so). 下载到的是可执行代码, 校验不过一律丢弃. */
     private val SHA256 = mapOf(
@@ -59,6 +59,21 @@ object MpvDecoder {
         "mpv",
         "player",
     ).map { "lib$it.so" }
+
+    /**
+     * ELF 内部改名表: so 文件里的 DT_SONAME / DT_NEEDED / verneed 文件名中的
+     * "libX.so" → "mpvX.so" (lib→mpv 等长, 可原位字节替换).
+     *
+     * 必要性: [SoftDecoder] (NextLib 软解) 会把 libavutil/libswresample/libswscale/libavcodec
+     * 先加载进进程, 而 Android 链接器按 **soname** 去重 —— 同名库直接复用已加载的旧版,
+     * 于是 mpv 的 FFmpeg (LIBAVUTIL_61) 被顶成 NextLib 的旧版 (LIBAVUTIL_59),
+     * 加载 libswscale.so 时报 "cannot locate symbol avpriv_slicethread_create2".
+     * 改名后两套 FFmpeg 各自独立, 互不干扰 (先后安装顺序均安全).
+     */
+    private val RENAMES: List<Pair<String, String>> = listOf(
+        "c++_shared", "avutil", "swresample", "swscale", "avcodec",
+        "avformat", "avfilter", "avdevice", "mpv", "player",
+    ).map { "lib$it.so" to "mpv$it.so" }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -157,6 +172,8 @@ object MpvDecoder {
                 if (entry.name !in LIBS) continue
                 val file = File(tmp, entry.name)
                 file.outputStream().use { input.copyTo(it) }
+                // 磁盘文件名不变, 只改 so 内部的 soname/依赖字符串 (见 [RENAMES]).
+                patchElf(file)
                 // Android 17 起 (targetSdk 37) 动态加载的 so 要求只读.
                 file.setReadOnly()
             }
@@ -174,5 +191,35 @@ object MpvDecoder {
             dir.deleteRecursively()
             throw e
         }
+    }
+
+    /** 原位改写 so 里的 "libX.so" → "mpvX.so" (见 [RENAMES]); 等长替换, 偏移量不变. */
+    private fun patchElf(file: File) {
+        var bytes = file.readBytes()
+        for ((old, new) in RENAMES) {
+            bytes = replaceAll(bytes, old.encodeToByteArray(), new.encodeToByteArray())
+        }
+        file.writeBytes(bytes)
+    }
+
+    private fun replaceAll(src: ByteArray, from: ByteArray, to: ByteArray): ByteArray {
+        require(from.size == to.size) { "equal length required" }
+        val out = src.copyOf()
+        var idx = indexOf(out, from, 0)
+        if (idx < 0) return src
+        while (idx >= 0) {
+            System.arraycopy(to, 0, out, idx, to.size)
+            idx = indexOf(out, from, idx + to.size)
+        }
+        return out
+    }
+
+    private fun indexOf(src: ByteArray, pattern: ByteArray, start: Int): Int {
+        if (pattern.isEmpty() || start > src.size - pattern.size) return -1
+        outer@ for (i in start..src.size - pattern.size) {
+            for (j in pattern.indices) if (src[i + j] != pattern[j]) continue@outer
+            return i
+        }
+        return -1
     }
 }
