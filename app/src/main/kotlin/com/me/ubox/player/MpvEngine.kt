@@ -3,7 +3,6 @@ package com.me.ubox.player
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import android.view.Surface
 import com.me.ubox.data.Ctx
 import com.me.ubox.data.Http
@@ -257,7 +256,7 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
                     val hasVideo = MPVLib.getPropertyBoolean("has-video")
                     videoOk = (hasVideo == false) ||
                         (voCfg && (!glesLow || (hw != null && hw.startsWith("mediacodec"))))
-                    Log.i(
+                    PlayerLog.write(
                         "ubox-mpv",
                         "video check: configured=$voCfg hwdec=$hw hasVideo=$hasVideo ok=$videoOk",
                     )
@@ -320,7 +319,7 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
                     ?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
                 val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
                 glesLow = gles < 0x30000 || abi == "armeabi-v7a"
-                Log.i(
+                PlayerLog.write(
                     "ubox-mpv",
                     "GLES ${gles shr 16}.${gles and 0xffff}, abi=$abi → vo=${if (glesLow) "mediacodec_embed" else "gpu"}",
                 )
@@ -336,11 +335,13 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
                 MPVLib.setOptionString("tls-verify", "no")
                 MPVLib.setOptionString("network-timeout", "30")
                 MPVLib.setOptionString("cache", "yes")
-                // mpv 内部日志 (create 已设 msg-level=all=v) 转发到 logcat: 排查问题用
-                // `adb logcat -s ubox-mpv` 即可看到 mpv 全部内部消息.
+                // mpv 内部日志 (create 已设 msg-level=all=v): INFO 及以上级别落盘 engine.log
+                // (设置页"查看引擎日志"), TV 盒子上无 adb 也能排查; V/DEBUG/TRACE 直接丢弃防刷屏.
                 MPVLib.addLogObserver(object : MPVLib.LogObserver {
                     override fun logMessage(prefix: String, level: Int, text: String) {
-                        Log.i("ubox-mpv", "[$prefix] $text")
+                        if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_INFO) {
+                            PlayerLog.write("mpv", "[$prefix] $text")
+                        }
                     }
                 })
                 MPVLib.init()
