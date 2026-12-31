@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -792,7 +793,7 @@ private fun BoxScope.LiveControlOverlay(
     ) {
         if (fullscreen) {
             OverlayIconButton(
-                imageVector = Icons.Filled.FullscreenExit,
+                imageVector = Icons.Filled.ArrowBackIosNew,
                 size = icon,
                 padding = pad,
                 modifier = Modifier.align(Alignment.TopStart),
