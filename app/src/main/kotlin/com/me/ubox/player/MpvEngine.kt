@@ -1,5 +1,6 @@
 package com.me.ubox.player
 
+import android.util.Log
 import android.view.Surface
 import com.me.ubox.data.Ctx
 import com.me.ubox.data.Http
@@ -41,6 +42,14 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         /** 本会话是否已注册过属性观察 (观察随句柄销毁失效, 重建后需重新注册). */
         @Volatile
         private var sessionObserved = false
+
+        /**
+         * 会话生命周期锁: libplayer.so 的 JNI 入口一旦在错误状态下被调用就 **exit(1)** 杀进程
+         * (die() 不是异常, 无法捕获), 所以 create/init/destroy/attachSurface 必须串行,
+         * 杜绝 "claimSession 进行中另一线程 attachSurface" 这类 CHECK_MPV_INIT 死法.
+         * 注意锁内绝不触发 listener 回调 (事件线程的 observer 回调也不需要拿这把锁).
+         */
+        private val sessionLock = Any()
     }
 
     override var listener: PlayerListener? = null
@@ -181,58 +190,71 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
 
     /** 抢占 mpv 会话 (open 时调用). 会话不存在则创建; 已存在则复用并停掉上一个的内容. */
     private fun claimSession() {
-        if (owned) return
-        owner?.takeIf { it !== this }?.lose()
-        owner = this
-        owned = true
-        MPVLib.removeObserver(observer)
-        MPVLib.addObserver(observer)
-        if (!sessionCreated) {
-            MPVLib.create(Ctx.app)
-            // 渲染: gpu + android context, 硬解 MediaCodec (失败 mpv 自动回退内置 FFmpeg 软解).
-            MPVLib.setOptionString("vo", "gpu")
-            MPVLib.setOptionString("gpu-context", "android")
-            MPVLib.setOptionString("hwdec", "mediacodec")
-            MPVLib.setOptionString("osc", "no")
-            // stop/播完后回到 idle 而不是退出, 等下一次 loadfile.
-            MPVLib.setOptionString("idle", "yes")
-            // 网络: 对齐 OkHttp 数据源的 trust-all 行为 (TVBox 自签/证书链不全的片源).
-            MPVLib.setOptionString("tls-verify", "no")
-            MPVLib.setOptionString("network-timeout", "30")
-            MPVLib.setOptionString("cache", "yes")
-            MPVLib.init()
-            sessionCreated = true
-            sessionObserved = false
+        synchronized(sessionLock) {
+            if (owned) return
+            owner?.takeIf { it !== this }?.lose()
+            owner = this
+            owned = true
+            MPVLib.removeObserver(observer)
+            MPVLib.addObserver(observer)
+            if (!sessionCreated) {
+                MPVLib.create(Ctx.app)
+                // 渲染: gpu + android context + GLES, 硬解 MediaCodec (失败 mpv 自动回退内置 FFmpeg 软解).
+                // 选项与官方 mpv-android (MPVView/BaseMPVView) 对齐.
+                MPVLib.setOptionString("vo", "gpu")
+                MPVLib.setOptionString("gpu-context", "android")
+                MPVLib.setOptionString("opengl-es", "yes")
+                MPVLib.setOptionString("hwdec", "mediacodec")
+                MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+                MPVLib.setOptionString("ao", "audiotrack,opensles")
+                MPVLib.setOptionString("osc", "no")
+                // stop/播完后回到 idle 而不是退出, 等下一次 loadfile.
+                MPVLib.setOptionString("idle", "yes")
+                // 网络: 对齐 OkHttp 数据源的 trust-all 行为 (TVBox 自签/证书链不全的片源).
+                MPVLib.setOptionString("tls-verify", "no")
+                MPVLib.setOptionString("network-timeout", "30")
+                MPVLib.setOptionString("cache", "yes")
+                // mpv 内部日志 (create 已设 msg-level=all=v) 转发到 logcat: 排查问题用
+                // `adb logcat -s ubox-mpv` 即可看到 mpv 全部内部消息.
+                MPVLib.addLogObserver(object : MPVLib.LogObserver {
+                    override fun logMessage(prefix: String, level: Int, text: String) {
+                        Log.i("ubox-mpv", "[$prefix] $text")
+                    }
+                })
+                MPVLib.init()
+                sessionCreated = true
+                sessionObserved = false
+            }
+            // 注意: 这里不能发 stop 压制上一个持有者的内容 —— stop 引发的 idle 事件是
+            // 异步到达的, 会赶在 open() 的 loadfile 之后触发"加载失败"误报.
+            // open() 的 loadfile replace 本身就会顶掉旧内容.
+            // 直播低延迟: 小读-ahead + 小 demuxer 缓存; 点播恢复默认 (缓存大, 抗卡顿).
+            if (live) {
+                MPVLib.setPropertyString("demuxer-readahead-secs", "1")
+                MPVLib.setPropertyString("demuxer-max-bytes", "33554432")
+            } else {
+                MPVLib.setPropertyString("demuxer-readahead-secs", "1")
+                MPVLib.setPropertyString("demuxer-max-bytes", "157286400")
+            }
+            if (!sessionObserved) {
+                listOf(
+                    "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+                    "eof-reached" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+                    "idle-active" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+                    "paused-for-cache" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+                    "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+                    "demuxer-cache-time" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+                    "video-params/aspect" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+                    "video-params/w" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
+                    "video-params/h" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
+                    "video-params/rotate" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
+                ).forEach { (p, f) -> MPVLib.observeProperty(p, f) }
+                sessionObserved = true
+            }
+            surface?.let { MPVLib.attachSurface(it) }
+            // 暂停意图跟随 mpv 实际状态 (上一个持有者可能停在暂停; mpv 的 pause 跨 loadfile 保持).
+            MPVLib.getPropertyBoolean("pause")?.let { pauseFlag = it }
         }
-        // 注意: 这里不能发 stop 压制上一个持有者的内容 —— stop 引发的 idle 事件是
-        // 异步到达的, 会赶在 open() 的 loadfile 之后触发"加载失败"误报.
-        // open() 的 loadfile replace 本身就会顶掉旧内容.
-        // 直播低延迟: 小读-ahead + 小 demuxer 缓存; 点播恢复默认 (缓存大, 抗卡顿).
-        if (live) {
-            MPVLib.setPropertyString("demuxer-readahead-secs", "1")
-            MPVLib.setPropertyString("demuxer-max-bytes", "33554432")
-        } else {
-            MPVLib.setPropertyString("demuxer-readahead-secs", "1")
-            MPVLib.setPropertyString("demuxer-max-bytes", "157286400")
-        }
-        if (!sessionObserved) {
-            listOf(
-                "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
-                "eof-reached" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
-                "idle-active" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
-                "paused-for-cache" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
-                "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
-                "demuxer-cache-time" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
-                "video-params/aspect" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
-                "video-params/w" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
-                "video-params/h" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
-                "video-params/rotate" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
-            ).forEach { (p, f) -> MPVLib.observeProperty(p, f) }
-            sessionObserved = true
-        }
-        surface?.let { MPVLib.attachSurface(it) }
-        // 暂停意图跟随 mpv 实际状态 (上一个持有者可能停在暂停; mpv 的 pause 跨 loadfile 保持).
-        MPVLib.getPropertyBoolean("pause")?.let { pauseFlag = it }
     }
 
     /** 失去持有权 (被其他引擎抢占): 停止上报, 标记复位, 等待下次 open 重新抢占. */
@@ -273,7 +295,9 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
     override fun setSurface(surface: Surface?) {
         this.surface = surface
         if (!owned) return
-        if (surface != null) MPVLib.attachSurface(surface) else MPVLib.detachSurface()
+        synchronized(sessionLock) {
+            if (surface != null) MPVLib.attachSurface(surface) else MPVLib.detachSurface()
+        }
     }
 
     override fun setForeground(foreground: Boolean) {
@@ -336,12 +360,14 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
 
     override fun release() {
         lose()
-        if (owner === this) {
-            owner = null
-            if (sessionCreated) {
-                MPVLib.destroy()
-                sessionCreated = false
-                sessionObserved = false
+        synchronized(sessionLock) {
+            if (owner === this) {
+                owner = null
+                if (sessionCreated) {
+                    MPVLib.destroy()
+                    sessionCreated = false
+                    sessionObserved = false
+                }
             }
         }
     }

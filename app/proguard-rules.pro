@@ -124,3 +124,12 @@
 -keepclassmembers class com.mobile.** { *; }
 -keep class com.whl.quickjs.** { *; }
 -keep class com.me.ubox.engine.** { *; }
+
+# ---------------------------------------------------------------- mpv 内核 (is.xyz.mpv.MPVLib, mpv-android JNI)
+# libplayer.so 是静态 JNI 命名绑定 (Java_is_xyz_mpv_MPVLib_*), 且 native 事件线程
+# 在 MPVLib.create() 的 init_methods_cache 里按名字+签名反调以下 **非 native** 静态方法:
+#   eventProperty(String), eventProperty(String,boolean/long/double/String),
+#   event(int), logMessage(String,int,String)
+# 这些方法在 Java 侧零引用, 不加 keep 会被 R8 删除/改名 → GetStaticMethodID 返回 NULL,
+# 第一个 mpv 事件 (播放一开始就到) 触发 CallStaticVoidMethod(NULL) → 进程 abort → 闪退.
+-keep class is.xyz.mpv.** { *; }
