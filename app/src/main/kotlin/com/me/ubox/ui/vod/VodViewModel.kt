@@ -917,6 +917,9 @@ class VodViewModel(
     }
 
     private fun saveProgress(posMs: Int, durMs: Int) {
+        // duration 未知 (直播流 / mpv 判定的滑动窗口伪直播): 位置是窗口相对值, 无续播意义,
+        // 且把累计值写进历史会导致下次打开带着错误的起播位置.
+        if (durMs <= 0) return
         val s = site ?: return
         val ep = epName()
         WatchProgress.save(s.key, vodId, title, ep, posMs, durMs)

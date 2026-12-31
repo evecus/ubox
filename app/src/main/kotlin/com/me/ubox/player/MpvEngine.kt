@@ -96,14 +96,20 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
     @Volatile
     private var vidAspect = 0.0
 
-    // ---- 滑动窗口流 (无 EXT-X-ENDLIST 的 HLS, mpv 判为 live) 的进度单调聚合 ----
-    // 这类流 mpv 的 time-pos/duration 随窗口滚动: 播一段时间后 time-pos 回跳归零、
-    // duration 保持窗口长度, 上层进度条就会"跑满 → 重置 → 循环". 处理: 检测到
-    // time-pos 大幅回跳时把上一段累计进 [posOffset], 上层看到的 pos/duration 单调递增.
-    // 正常点播 time-pos 单调, posOffset 恒为 0, 行为与直接读 mpv 完全一致.
+    // ---- 滑动窗口流 (无 EXT-X-ENDLIST 的 HLS, mpv 判为 live) 的进度处理 ----
+    // 这类源 (典型: 芒果TV系伪直播) 的播放列表只暴露一个几秒长的小窗口, mpv 的
+    // duration 恒为窗口长度, time-pos 随窗口滚动周期性回跳归零. 处理:
+    //   - 检测到 time-pos 回跳且 duration 是窗口级小值 → 标记 [liveLike];
+    //   - liveLike 下 duration 上报 0 (未知), 与 ExoEngine 对 media3 live 流
+    //     (TIME_UNSET → 0) 的行为完全一致, 进度条显示"已播时长 + 0:00";
+    //   - 位置做单调聚合 (time-pos 回跳时累计补偿), 上层看到持续递增的已播时长.
+    // 正常点播 time-pos 单调且 duration 是完整片长, 两个分支都不触发, 行为与直接读 mpv 一致.
     private val posLock = Any()
     private var posOffset = 0.0
     private var lastRawPos = 0.0
+
+    /** 滑动窗口伪直播流: duration 不可信, 上报 0. 每个媒体项独立判定. */
+    private var liveLike = false
 
     /** 用户 seek 后的宽限期截止 (elapsedRealtime): 期内回跳是 seek 的正常表现, 不补偿. */
     private var seekGraceUntil = 0L
@@ -113,7 +119,12 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
 
     private fun updateRawPosLocked(raw: Double) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now >= seekGraceUntil && raw < lastRawPos - 1.5) posOffset += lastRawPos
+        if (now >= seekGraceUntil && raw < lastRawPos - 1.5) {
+            posOffset += lastRawPos
+            // 回跳 + duration 是窗口级小值 (< 5min) → 滑动窗口伪直播, duration 作废.
+            // 完整片长已知的流出现回跳 (TS 时间戳断裂) 时保持聚合, duration 仍然可信.
+            if (durationSec in 1.0..300.0) liveLike = true
+        }
         lastRawPos = raw
     }
 
@@ -291,6 +302,11 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         errorReported = false
         durationSec = 0.0
         cacheSec = 0.0
+        synchronized(posLock) {
+            posOffset = 0.0
+            lastRawPos = 0.0
+            liveLike = false
+        }
         listener?.onBuffering(false)
         listener?.onPlayingChanged(false)
     }
@@ -307,9 +323,7 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         }
 
     override val duration: Long
-        get() = if (!owned) 0L else synchronized(posLock) {
-            ((durationSec + posOffset) * 1000).toLong().coerceAtLeast(0L)
-        }
+        get() = if (!owned || liveLike) 0L else (durationSec * 1000).toLong().coerceAtLeast(0L)
 
     override val bufferedPosition: Long
         get() = if (!owned) 0L else synchronized(posLock) {
@@ -336,6 +350,7 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         synchronized(posLock) {
             posOffset = 0.0
             lastRawPos = 0.0
+            liveLike = false
             seekGraceUntil = 0L
         }
         ready = false
