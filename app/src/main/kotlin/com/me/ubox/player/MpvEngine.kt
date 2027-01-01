@@ -65,10 +65,13 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         @Volatile
         private var renderEmbed = false
 
-        /** 弱 GPU 设备 (GLES2 或 armv7a 整机): vo=gpu 建得出 EGL 上下文但画不出视频帧 (黑屏有声),
-         * 且部分 ROM 会虚报 GLES 版本, 所以 armv7a 设备一律按弱 GPU 处理. */
+        /** gpu 渲染路径报过错 (log 观察到 "OpenGL error"): 该设备的 gpu 路径不可用. */
         @Volatile
-        private var glesLow = false
+        private var gpuBroken = false
+
+        /** 最近一次 loadfile 的地址 (看门狗切换渲染路径后干净重载用). */
+        @Volatile
+        private var lastLoadUrl: String? = null
 
         /** 切换渲染路径: embed=true 走 mediacodec_embed 直渲 (完全不经过 GL), false 走 vo=gpu. */
         private fun applyRenderMode(embed: Boolean) {
@@ -237,12 +240,16 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
     }
 
     /**
-     * 视频输出看门狗: FILE_LOADED 后 4s 检查视频输出是否就绪. mpv 的 VO 初始化失败时
+     * 视频输出看门狗: FILE_LOADED 后 4s 检查视频输出是否就绪. mpv 的 VO/解码链路失败时
      * 不报错, 而是静默禁掉视频轨继续放音频 (表现即"黑屏有声"). 判定:
      *   - has-video: 无视频轨的源直接通过;
-     *   - vo-configured: 视频输出是否成功初始化;
-     *   - hwdec-current: 弱 GPU 设备上必须是 MediaCodec 系 (软解帧在弱 GPU 上没有可用的渲染路径).
-     * 失败 → 切换另一条渲染路径 (embed ↔ gpu) 重试一次; 再失败 → 上报错误提示切换 Exo 内核.
+     *   - vo-configured: 视频输出成功初始化;
+     *   - hwdec-current: 必须是 MediaCodec 系硬解 —— 与 ExoPlayer 的输出链路对齐;
+     *     软解帧在"虚报 GLES 版本"的设备上 gpu 路径同样画不出来;
+     *   - gpu 渲染报过 OpenGL error (gpuBroken) 时判定失败.
+     * 失败 → 切换另一条渲染路径并 **干净重载** (mpv 的 vo/hwdec 运行时切换会导致解码器
+     * 与 VO 重配乱序: "Unsupported hwdec" / "Failed to create HW uploader", 必须整段
+     * loadfile 重新初始化); 再失败 → 上报错误提示切换 Exo 内核.
      */
     private fun scheduleVideoCheck(seq: Int) {
         scope.launch {
@@ -255,24 +262,35 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
                     val hw = MPVLib.getPropertyString("hwdec-current")
                     val hasVideo = MPVLib.getPropertyBoolean("has-video")
                     videoOk = (hasVideo == false) ||
-                        (voCfg && (!glesLow || (hw != null && hw.startsWith("mediacodec"))))
+                        (voCfg && hw != null && hw.startsWith("mediacodec") && !(gpuBroken && !renderEmbed))
                     PlayerLog.write(
                         "ubox-mpv",
-                        "video check: configured=$voCfg hwdec=$hw hasVideo=$hasVideo ok=$videoOk",
+                        "video check: mode=${if (renderEmbed) "embed" else "gpu"} configured=$voCfg " +
+                            "hwdec=$hw hasVideo=$hasVideo gpuBroken=$gpuBroken ok=$videoOk",
                     )
                     if (!videoOk && !renderRetried) {
                         renderRetried = true
-                        retry = true
+                        val url = lastLoadUrl
+                        if (url != null) {
+                            applyRenderMode(!renderEmbed)
+                            // 从当前位置续播 ("start" 选项作用于下一次 loadfile; 下一次 open() 会按请求重设).
+                            val pos = MPVLib.getPropertyDouble("time-pos") ?: 0.0
+                            MPVLib.setPropertyString("start", if (pos > 1.0) "$pos" else "0")
+                            pendingLoad = true
+                            MPVLib.command(arrayOf("loadfile", url, "replace"))
+                            retry = true
+                        } else {
+                            fail = true
+                        }
                     } else if (!videoOk) {
-                        errorReported = true
                         fail = true
                     }
                 }
             }
             if (retry) {
-                applyRenderMode(!renderEmbed)
                 scheduleVideoCheck(seq)
             } else if (fail) {
+                errorReported = true
                 listener?.onBuffering(false)
                 listener?.onError(ERROR_PLAYBACK, "播放失败: mpv 视频输出在本机不可用, 请切换 Exo 内核")
             }
@@ -309,21 +327,20 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
             MPVLib.addObserver(observer)
             if (!sessionCreated) {
                 MPVLib.create(Ctx.app)
-                // 渲染路径按设备能力分流 (applyRenderMode):
-                // - GLES3+ 且非 armv7a: vo=gpu (libplacebo 渲染) + hwdec=mediacodec (AImageReader
-                //   + GL interop), 与官方 mpv-android (MPVView/BaseMPVView) 对齐.
-                // - GLES2 / armv7a TV 盒子: gpu 路径建得出 EGL 上下文但 libplacebo 画不出视频帧,
-                //   表现为"黑屏有声", 且部分 ROM 虚报 GLES 版本 → armv7a 一律走 mediacodec_embed
-                //   直渲: MediaCodec 直接输出到 wid 的 Surface, 完全不经过 GL.
+                // 渲染路径: 所有设备一律 mediacodec_embed 直渲起播 (MediaCodec 直接输出到
+                // wid 的 Surface, 与 ExoPlayer 的输出链路完全一致, 完全不经过 GL).
+                // 不信任设备自报的 GLES 能力: 实测 ROM 虚报 (报 GLES 3.2 的盒子 gpu 路径
+                // 渲染直接 "OpenGL error OUT_OF_MEMORY" → 黑屏有声). embed 失败时由看门狗
+                // 干净重载切到 gpu; gpu 再报渲染错误 (gpuBroken) 则判定失败.
                 val gles = (Ctx.app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
                     ?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
                 val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
-                glesLow = gles < 0x30000 || abi == "armeabi-v7a"
+                gpuBroken = false
                 PlayerLog.write(
                     "ubox-mpv",
-                    "GLES ${gles shr 16}.${gles and 0xffff}, abi=$abi → vo=${if (glesLow) "mediacodec_embed" else "gpu"}",
+                    "GLES ${gles shr 16}.${gles and 0xffff}, abi=$abi → vo=mediacodec_embed (embed-first)",
                 )
-                applyRenderMode(!glesLow)
+                applyRenderMode(true)
                 MPVLib.setOptionString("gpu-context", "android")
                 MPVLib.setOptionString("opengl-es", "yes")
                 MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
@@ -341,6 +358,12 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
                     override fun logMessage(prefix: String, level: Int, text: String) {
                         if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_INFO) {
                             PlayerLog.write("mpv", "[$prefix] $text")
+                            // gpu 渲染报错 (虚报 GLES 的设备: "OpenGL error OUT_OF_MEMORY" → 黑屏):
+                            // 标记 gpu 不可用, 看门狗判定失败并回到 embed 直渲.
+                            if (!renderEmbed && text.contains("OpenGL error")) {
+                                gpuBroken = true
+                                PlayerLog.write("ubox-mpv", "gpu render error detected → mark gpuBroken")
+                            }
                         }
                     }
                 })
@@ -474,7 +497,10 @@ class MpvEngine(private val live: Boolean = false) : PlayerEngine {
         val seq = ++loadSeq
         val onLoad = { finalUrl: String ->
             synchronized(sessionLock) {
-                if (owned && seq == loadSeq) MPVLib.command(arrayOf("loadfile", finalUrl, "replace"))
+                if (owned && seq == loadSeq) {
+                    lastLoadUrl = finalUrl
+                    MPVLib.command(arrayOf("loadfile", finalUrl, "replace"))
+                }
             }
         }
         if (live) {
