@@ -48,6 +48,18 @@
 -keep class com.whl.quickjs.** { *; }
 -dontwarn com.whl.quickjs.**
 
+# ---------------------------------------------------------------- ijkplayer (JNI 契约)
+# libijkplayer / libijksdl 的 JNI_OnLoad 按名字绑定 (FindClass + GetFieldID +
+# GetStaticMethodID): 三个字段 mNativeMediaPlayer/mNativeMediaDataSource/mNativeAndroidIO
+# 与三个静态回调 postEventFromNative/onNativeInvoke/onSelectCodec.
+# 它们都不是 native 方法, -keepclasseswithmembernames 保护不到; R8 改名任意一项
+# 都会导致 JNI_OnLoad 返回 -1 (报错 "JNI_OnLoad failed on a previous attempt").
+-keep class tv.danmaku.** { *; }
+
+# ---------------------------------------------------------------- nextlib 软解 (JNI)
+# libmedia3ext.so 按原类名绑定 FFmpegApi / NextLib 渲染器, 同理整包 keep.
+-keep class io.github.anilbeesetti.nextlib.** { *; }
+
 # crawler 的辅助包 (com.mobile.js.App 等): 爬虫 jar 的 dex 在运行时直接引用
 # 这些类, 不会出现在 app 静态可达图里, 必须显式 keep.
 -keep class com.mobile.** { *; }
