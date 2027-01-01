@@ -38,6 +38,11 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
     /** 元数据旋转角 (MEDIA_INFO_VIDEO_ROTATION_CHANGED). */
     private var rotation = 0
 
+    /** 最近一次上报的视频尺寸 (旋转角晚到时按此重报, 语义对齐 ExoEngine). */
+    private var lastW = 0
+    private var lastH = 0
+    private var lastSar = 1f
+
     override var listener: PlayerListener? = null
 
     override val isPlaying: Boolean
@@ -84,6 +89,17 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         mp.setOnBufferingUpdateListener { _, percent -> bufferPercent = percent }
         mp.setOnInfoListener { _, what, extra -> onInfo(what, extra) }
         mp.setOnErrorListener { _, what, extra -> onError(what, extra) }
+        // 视频尺寸上报 (与 ExoEngine 同契约): 不上报上层会按"比例未知"把 Surface 收成
+        // 1dp 占位 → 画面渲染在几个像素里, 表现为黑屏但有声音.
+        mp.setOnVideoSizeChangedListener { _, w, h, sarNum, sarDen ->
+            if (w > 0 && h > 0) {
+                lastW = w
+                lastH = h
+                val sar = if (sarNum > 0 && sarDen > 0) sarNum.toFloat() / sarDen else 1f
+                lastSar = if (sar > 0f) sar else 1f
+                reportVideoSize()
+            }
+        }
         mp.setSurface(surface)
         mp.setSpeed(speed)
     }
@@ -183,9 +199,20 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         when (what) {
             AbstractMediaPlayer.MEDIA_INFO_BUFFERING_START -> listener?.onBuffering(true)
             AbstractMediaPlayer.MEDIA_INFO_BUFFERING_END -> listener?.onBuffering(false)
-            AbstractMediaPlayer.MEDIA_INFO_VIDEO_ROTATION_CHANGED -> rotation = extra
+            AbstractMediaPlayer.MEDIA_INFO_VIDEO_ROTATION_CHANGED -> {
+                rotation = extra
+                // 旋转角可能晚于尺寸事件到达: 拿到后重报一次, 保证上层比例一次算对.
+                reportVideoSize()
+            }
         }
         return true
+    }
+
+    private fun reportVideoSize() {
+        if (lastW <= 0 || lastH <= 0) return
+        // 与 ExoEngine 同契约: 90/270 时上层互换宽高后按旋转后画面算比例.
+        val rot = if (rotation == 90 || rotation == 270) rotation else 0
+        listener?.onVideoSize(lastW, lastH, lastSar, rot)
     }
 
     private fun onError(what: Int, extra: Int): Boolean {
@@ -223,6 +250,9 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         ready = false
         bufferPercent = 0
         rotation = 0
+        lastW = 0
+        lastH = 0
+        lastSar = 1f
         // 重建内核: option 只在 prepare 前生效
         rebuild()
         val mp = player ?: return
