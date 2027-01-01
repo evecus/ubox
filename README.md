@@ -102,7 +102,7 @@ ABI: 默认 `armeabi-v7a,arm64-v8a`, CI 通过 `NOVA_ABI_FILTERS` 覆盖为单�
 - `RELEASE_KEYSTORE_BASE64` — keystore 文件的 base64 (`base64 -w0 release.keystore`);
 - `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`.
 
-## TV 模式 (手机 / TV 同一 APK 共存)
+## TV 模式
 
 TV 界面与遥控操作逻辑对照原版 NovaTV (`com.github.tvbox.osc`) 移植:
 

@@ -37,8 +37,8 @@ android {
         applicationId = "com.me.ubox"
         minSdk = 24
         targetSdk = 35
-        versionCode = 101
-        versionName = "1.0.1"
+        versionCode = 102
+        versionName = "1.0.2"
         // 只打包 abiList 里的架构 (见文件顶部 NOVA_ABI_FILTERS 说明)
         ndk {
             abiFilters abiList as String[]
