@@ -108,7 +108,6 @@ android {
 dependencies {
     implementation project(":crawler")
     implementation project(":quickjs")
-    implementation project(":danmaku")
 
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "androidx.activity:activity-compose:1.9.3"
@@ -150,8 +149,8 @@ dependencies {
 
     implementation "androidx.collection:collection:1.4.0"
 
-    // 弹幕大师 (Bilibili DanmakuFlameMaster), 与原版 UBox 同一依赖;
-    // 0.9.25 只在 jcenter 发布 (见根 build.gradle 的阿里云 jcenter 镜像).
+
+    implementation "com.github.aazz77.danmaku-kotlin:danmaku:v1.0.1"
     implementation "com.github.ctiao:DanmakuFlameMaster:0.9.25"
 
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"

@@ -3,6 +3,8 @@ allprojects {
         // 官方源优先 (GitHub Actions 境外直连最快); 本地国内网络编译时 Gradle 会按顺序重试.
         google()
         mavenCentral()
+        // 弹幕库 com.github.aazz77.danmaku-kotlin 发布在 JitPack
+        maven { url 'https://jitpack.io' }
         // jcenter 镜像: DanmakuFlameMaster(弹幕大师) 0.9.25 只在 jcenter 发布
         // (Maven Central 仅到 0.3.8), 需阿里云 jcenter 兜底, 放最后只兜缺的那个.
         maven { url 'https://maven.aliyun.com/repository/jcenter' }

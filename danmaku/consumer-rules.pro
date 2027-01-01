@@ -1,2 +1,0 @@
--keep class com.api.danmaku.** { *; }
--dontwarn org.brotli.**
