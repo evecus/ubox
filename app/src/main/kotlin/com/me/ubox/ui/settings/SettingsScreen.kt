@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Home
@@ -161,9 +162,11 @@ fun SettingsScreen() {
     var showTvModePicker by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
     val themeMode by ThemePrefs.mode.collectAsStateWithLifecycle()
-    var showDecoderPicker by remember { mutableStateOf(false) }
+    // 解码方式弹层: null = 关闭, false = 点播, true = 直播
+    var decoderPicker by remember { mutableStateOf<Boolean?>(null) }
     val hasWallpaper = com.me.ubox.ui.theme.LocalUboxWallpaper.current != null
-    val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
+    val vodDecoder by com.me.ubox.player.DecoderPrefs.vodMode.collectAsStateWithLifecycle()
+    val liveDecoder by com.me.ubox.player.DecoderPrefs.liveMode.collectAsStateWithLifecycle()
     val softState by SoftDecoder.state.collectAsStateWithLifecycle()
     val softError by SoftDecoder.lastError.collectAsStateWithLifecycle()
     val ijkState by IjkCore.state.collectAsStateWithLifecycle()
@@ -173,6 +176,7 @@ fun SettingsScreen() {
     var showDanmuApi by remember { mutableStateOf(false) }
     var showEngineLog by remember { mutableStateOf(false) }
     var engineLogText by remember { mutableStateOf("") }
+    val engineLogOn by com.me.ubox.data.LogPrefs.engineLogEnabled.collectAsStateWithLifecycle()
     // 背景壁纸与备份/还原的文件选择器、弹窗状态 (见 DataAndWallpaper.kt).
     val dataUi = rememberDataUiState()
 
@@ -302,7 +306,7 @@ fun SettingsScreen() {
     }
 
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
-        showThemePicker || showDecoderPicker || showDanmuSetting || showDanmuApi ||
+        showThemePicker || decoderPicker != null || showDanmuSetting || showDanmuApi ||
         showEngineLog || showVodDialog || showLiveDialog || showVodLives || historyKind != null
 
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
@@ -315,7 +319,7 @@ fun SettingsScreen() {
                 showHomeRecPicker = false
                 showTvModePicker = false
                 showThemePicker = false
-                showDecoderPicker = false
+                decoderPicker = null
                 showDanmuSetting = false
                 showDanmuApi = false
                 showEngineLog = false
@@ -568,14 +572,24 @@ fun SettingsScreen() {
         SectionHeader("播放")
         Spacer(Modifier.height(6.dp))
         ListItem(
-            headlineContent = { Text("解码方式") },
+            headlineContent = { Text("点播解码") },
             supportingContent = {
-                Text(com.me.ubox.player.DecoderPrefs.label(decoderMode))
+                Text(com.me.ubox.player.DecoderPrefs.label(vodDecoder))
             },
             leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
             trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.clickableSetting { showDecoderPicker = true },
+            modifier = Modifier.clickableSetting { decoderPicker = false },
+        )
+        ListItem(
+            headlineContent = { Text("直播解码") },
+            supportingContent = {
+                Text(com.me.ubox.player.DecoderPrefs.label(liveDecoder))
+            },
+            leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
+            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.clickableSetting { decoderPicker = true },
         )
         ListItem(
             headlineContent = { Text("软解组件") },
@@ -717,6 +731,14 @@ fun SettingsScreen() {
             )
         }
         Spacer(Modifier.height(6.dp))
+        SwitchRow(
+            title = "引擎日志",
+            subtitle = "记录引擎运行日志, 排查问题时打开",
+            icon = Icons.Outlined.Description,
+            checked = engineLogOn,
+            onCheckedChange = { v -> com.me.ubox.data.LogPrefs.setEngineLogEnabled(v) },
+        )
+        Spacer(Modifier.height(6.dp))
         SettingsActionButton(
             label = "查看引擎日志",
             enabled = !busy,
@@ -771,7 +793,7 @@ fun SettingsScreen() {
     }
 
     if (tv) {
-        // TV / 平板: 双列布局 (左 = 点播/直播/采集站/缓存/首页, 右 = 界面/播放/弹幕/引擎/关于).
+        // TV / 平板: 双列布局 (左 = 点播/直播/采集站/缓存/首页, 右 = 界面/播放/弹幕/备份与还原/引擎/关于).
         Row(modifier = Modifier.fillMaxSize().padding(all = 12.dp)) {
             Column(
                 modifier = Modifier
@@ -803,9 +825,9 @@ fun SettingsScreen() {
                 divider()
                 danmuSection()
                 divider()
-                engineSection()
-                divider()
                 backupSection()
+                divider()
+                engineSection()
                 divider()
                 aboutSection()
             }
@@ -833,9 +855,9 @@ fun SettingsScreen() {
             divider()
             danmuSection()
             divider()
-            engineSection()
-            divider()
             backupSection()
+            divider()
+            engineSection()
             divider()
             aboutSection()
         }
@@ -983,21 +1005,22 @@ fun SettingsScreen() {
             onDismiss = { showThemePicker = false },
         )
     }
-    if (showDecoderPicker) {
-        // 四档 (EXO硬/EXO软/IJK硬/IJK软): IJK 两档仅在 IJK 组件就绪后出现
+    decoderPicker?.let { live ->
+        // 五档 (自动/EXO硬/IJK硬/IJK软/EXO软): IJK 两档仅在 IJK 组件就绪后出现
         val options = com.me.ubox.player.DecoderPrefs.options()
+        val selected = if (live) liveDecoder else vodDecoder
         SinglePickSheet(
-            title = "解码方式",
+            title = if (live) "直播解码" else "点播解码",
             items = options,
             labelOf = { com.me.ubox.player.DecoderPrefs.label(it) },
             subtitleOf = { com.me.ubox.player.DecoderPrefs.description(it) },
-            current = decoderMode,
-            isSelected = { it == decoderMode },
+            current = selected,
+            isSelected = { it == selected },
             onPick = { picked ->
-                showDecoderPicker = false
-                com.me.ubox.player.DecoderPrefs.setMode(picked)
+                decoderPicker = null
+                com.me.ubox.player.DecoderPrefs.setMode(live, picked)
             },
-            onDismiss = { showDecoderPicker = false },
+            onDismiss = { decoderPicker = null },
         )
     }
     if (showDanmuSetting) {
@@ -1009,12 +1032,21 @@ fun SettingsScreen() {
     if (showEngineLog) {
         InfoDialog(
             title = "引擎日志",
-            text = engineLogText,
-            onCopy = {
+            text = engineLogText.ifEmpty {
+                if (engineLogOn) "暂无日志" else "引擎日志已关闭, 打开开关并复现问题后再查看"
+            },
+            onCopy = if (engineLogText.isEmpty()) null else ({
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("engine.log", engineLogText))
                 AppSnackbar.show("日志已复制到剪贴板")
-            },
+            }),
+            onClear = if (engineLogText.isEmpty()) null else ({
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { com.mobile.js.Loge.clear() }
+                    if (ok) engineLogText = ""
+                    say(if (ok) "日志已清空" else "清空日志失败")
+                }
+            }),
             onDismiss = { showEngineLog = false },
         )
     }

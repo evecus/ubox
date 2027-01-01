@@ -1,5 +1,6 @@
 package com.me.ubox.ui.live
 
+import androidx.compose.runtime.key
 import com.me.ubox.ui.components.tvFocusFrame
 import android.app.Activity
 import android.content.Context
@@ -308,13 +309,16 @@ private fun LiveVideo(
 
     Box(modifier = modifier.background(Color.Black)) {
         if (videoMounted) {
-            VideoSurfaceView(
-                modifier = Modifier.fillMaxSize(),
-                aspectRatio = if (videoAspectRatio > 0f) videoAspectRatio else null,
-                scaleType = scaleType,
-                onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
-                onSurfaceDispose = { vm.detachSurface() },
-            )
+            // 换解码方式需要新 Surface 时按代次重建.
+            key(vm.surfaceGeneration.collectAsStateWithLifecycle().value) {
+                VideoSurfaceView(
+                    modifier = Modifier.fillMaxSize(),
+                    aspectRatio = if (videoAspectRatio > 0f) videoAspectRatio else null,
+                    scaleType = scaleType,
+                    onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
+                    onSurfaceDispose = { vm.detachSurface() },
+                )
+            }
         } else {
             // 视频黑底上的提示恒为白字, 不随主题切换.
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

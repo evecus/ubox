@@ -8,6 +8,7 @@ import com.me.ubox.data.ApiSourceStore
 import com.me.ubox.data.CastPrefs
 import com.me.ubox.data.ConfigCache
 import com.me.ubox.data.HomePrefs
+import com.me.ubox.data.LogPrefs
 import com.me.ubox.data.SiteFilter
 import com.me.ubox.data.ThemePrefs
 import com.me.ubox.data.Wallpaper
@@ -35,6 +36,8 @@ class UBoxApplication : Application() {
         if (!AppRestart.isMainProcess(this)) return
         Ctx.app = this
         App.shared = this
+        // 须在引擎 / 本地服务启动之前, 打开日志时才能记录到启动阶段.
+        LogPrefs.load()
         QuickJSLoader.init(true)
         LocalServer.start()
         // 以下为轻量 SharedPreferences 读取, 同步完成即可.

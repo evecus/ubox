@@ -1,5 +1,6 @@
 package com.me.ubox.ui.vod
 
+import androidx.compose.runtime.key
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -188,15 +189,18 @@ internal fun VodTouchScreen(
                         else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         ).background(Color.Black).clipToBounds(),
                 ) {
-                    VideoSurfaceView(
-                        modifier = Modifier.fillMaxSize(),
-                        aspectRatio = if (aspect > 0f) aspect else null,
-                        scaleType = scaleType,
-                        videoWidthPx = vw,
-                        videoHeightPx = vh,
-                        onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
-                        onSurfaceDispose = { vm.detachSurface() },
-                    )
+                    // 换解码方式需要新 Surface 时按代次重建.
+                    key(vm.surfaceGeneration.collectAsStateWithLifecycle().value) {
+                        VideoSurfaceView(
+                            modifier = Modifier.fillMaxSize(),
+                            aspectRatio = if (aspect > 0f) aspect else null,
+                            scaleType = scaleType,
+                            videoWidthPx = vw,
+                            videoHeightPx = vh,
+                            onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
+                            onSurfaceDispose = { vm.detachSurface() },
+                        )
+                    }
                     DanmakuLayer(modifier = Modifier.fillMaxSize())
                     PlayerGestureLayer(
                         modifier = Modifier.matchParentSize(),

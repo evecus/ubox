@@ -22,7 +22,6 @@ import com.me.ubox.danmaku.DanmakuManager
 import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.engine.EngineClient
 import com.me.ubox.player.PlayRequest
-import com.me.ubox.player.PlayerEngine
 import com.me.ubox.player.PlayerEngines
 import com.me.ubox.player.PlayerListener
 import com.me.ubox.player.inferMimeType
@@ -116,10 +115,11 @@ class VodViewModel(
     // ---------------------------------------------------------------- 播放器
 
     /**
-     * 播放内核由 PlayerEngines.create 按 EXO/IJK 四档设置分派, 上层只依赖 [PlayerEngine] 接口.
+     * 内核按"点播解码"设置选择, 自动模式下失败时内部切换 (见 DecoderEngine).
      * 解码方式在设置页改动后, 下次 open (换集/换源/重进页面) 生效.
      */
-    private var engine: PlayerEngine = PlayerEngines.create()
+    private val engine = PlayerEngines.create()
+    val surfaceGeneration = engine.surfaceGeneration
 
     /** 当前媒体项 (换内核后按它续播) 与已挂载的表面. */
     private var currentRequest: PlayRequest? = null

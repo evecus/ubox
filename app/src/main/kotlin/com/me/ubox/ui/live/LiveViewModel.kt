@@ -6,7 +6,6 @@ import com.me.ubox.data.live.LiveChannelGroup
 import com.me.ubox.data.live.LiveChannelItem
 import com.me.ubox.data.live.LiveStore
 import com.me.ubox.player.PlayRequest
-import com.me.ubox.player.PlayerEngine
 import com.me.ubox.player.PlayerEngines
 import com.me.ubox.player.PlayerListener
 import com.me.ubox.player.inferMimeType
@@ -77,11 +76,12 @@ class LiveViewModel : ViewModel() {
 
     // ---- 播放器 ----
     /**
-     * 播放内核由 PlayerEngines.create 按 EXO/IJK 四档设置分派, 上层只依赖 [PlayerEngine] 接口.
+     * 内核按"直播解码"设置选择, 自动模式下失败时内部切换 (见 DecoderEngine).
      * 直播协议覆盖: HLS (hls 模块), FLV/TS (FlvExtractor/TsExtractor), RTMP (rtmp 数据源).
      * 解码方式在设置页改动后, 下次 open (换台/换源/重进页面) 生效.
      */
-    private var engine: PlayerEngine = PlayerEngines.create(live = true)
+    private val engine = PlayerEngines.create(live = true)
+    val surfaceGeneration = engine.surfaceGeneration
 
     /** 当前媒体项 (换内核后按它重连) 与已挂载的表面. */
     private var currentRequest: PlayRequest? = null
@@ -195,7 +195,7 @@ class LiveViewModel : ViewModel() {
         }
 
         override fun onError(code: Int, message: String) {
-            // 内核内部已处理"自动模式切软解重试"; 走到这里的都是真失败: 3.5s 后换源.
+            // 自动解码模式已在内核层试完各解码方式; 走到这里的都是真失败: 3.5s 后换源.
             scheduleErrorRetry()
         }
 

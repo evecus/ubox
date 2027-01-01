@@ -12,7 +12,6 @@ import com.me.ubox.danmaku.DanmakuManager
 import com.me.ubox.danmaku.DanmuSearchResult
 import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.player.PlayRequest
-import com.me.ubox.player.PlayerEngine
 import com.me.ubox.player.PlayerEngines
 import com.me.ubox.player.PlayerListener
 import com.me.ubox.player.inferMimeType
@@ -48,7 +47,8 @@ data class CastPlayState(
 /** 投屏播放器: 跟随 [CastReceiver] 的内容与命令, 并回报状态. */
 class CastPlayViewModel : ViewModel() {
 
-    private val engine: PlayerEngine = PlayerEngines.create()
+    private val engine = PlayerEngines.create()
+    val surfaceGeneration = engine.surfaceGeneration
     private var inBackground = false
     private var playOnForeground = false
     private val _state = MutableStateFlow(CastPlayState())
@@ -71,6 +71,10 @@ class CastPlayViewModel : ViewModel() {
             override fun onEnded() {
                 ended = true
                 CastReceiver.endPlayback()
+            }
+
+            override fun onNotice(message: String) {
+                AppSnackbar.show(message)
             }
 
             override fun onError(code: Int, message: String) {

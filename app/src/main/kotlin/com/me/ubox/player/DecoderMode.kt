@@ -19,79 +19,89 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 解码方式设置 (设置页 → 播放 → 解码方式), 点播与直播共用.
+ * 解码方式设置 (设置页 → 播放 → 点播解码 / 直播解码). 两项各自保存, 选项与逻辑相同.
  *
- * 四档 (对照 NovaTV):
- *   exo_hw  EXO硬解: 只用硬件 MediaCodec, 无回退;
- *   exo_sw  EXO软解: FFmpeg/dav1d 软解渲染器 ([SoftDecoder] 组件, 未就绪时按系统软解处理);
- *   ijk_hw  IJK硬解: ijkplayer + MediaCodec ([IjkEngine], 需 [IjkCore] 组件);
- *   ijk_sw  IJK软解: ijkplayer + 内置 FFmpeg ([IjkEngine], 需 [IjkCore] 组件).
+ * 五档:
+ *   auto   自动 (默认): 按 EXO硬解 → IJK硬解 → IJK软解 → EXO软解 依次尝试 (见 [DecoderEngine]);
+ *   exo_hw EXO硬解: 只用硬件 MediaCodec;
+ *   ijk_hw IJK硬解: ijkplayer + MediaCodec ([IjkEngine], 需 [IjkCore] 组件);
+ *   ijk_sw IJK软解: ijkplayer + 内置 FFmpeg ([IjkEngine], 需 [IjkCore] 组件);
+ *   exo_sw EXO软解: FFmpeg/dav1d 软解渲染器 ([SoftDecoder] 组件, 未就绪时按系统软解处理).
  *
+ * 手动指定某一档时不自动切换解码方式.
  * IJK 两档只在 [IjkCore] 就绪后出现在设置列表里 ([options] 过滤).
  * 音频始终自动兜底: Exo 路径由 FFmpeg 渲染器接管 (AC3/EAC3/DTS/TrueHD 等),
  * IJK 路径由内置 FFmpeg 解码.
  */
 object DecoderPrefs {
 
+    const val AUTO = "auto"
     const val EXO_HW = "exo_hw"
     const val EXO_SW = "exo_sw"
     const val IJK_HW = "ijk_hw"
     const val IJK_SW = "ijk_sw"
 
-    private const val KEY = "decoder_mode"
+    /** 点播沿用旧键, 用户之前选过的解码方式保留. */
+    private const val KEY_VOD = "decoder_mode"
+    private const val KEY_LIVE = "decoder_mode_live"
 
-    /** 设置页选项顺序 (EXO硬解 / EXO软解 / IJK硬解 / IJK软解). */
-    private val ORDER = listOf(EXO_HW, EXO_SW, IJK_HW, IJK_SW)
+    /** 设置页选项顺序. */
+    private val ORDER = listOf(AUTO, EXO_HW, IJK_HW, IJK_SW, EXO_SW)
 
-    /** 旧版三档 (自动/硬解/软解) 的迁移: auto/hard→EXO硬解, soft→EXO软解. */
+    /** 自动模式的尝试顺序. */
+    private val AUTO_CHAIN = listOf(EXO_HW, IJK_HW, IJK_SW, EXO_SW)
+
+    /** 旧版三档 (自动/硬解/软解) 的迁移; "auto" 与现在的自动同名, 无需映射. */
     private val LEGACY = mapOf(
-        "auto" to EXO_HW,
         "hard" to EXO_HW,
         "soft" to EXO_SW,
     )
 
-    private val _mode by lazy { MutableStateFlow(normalize(Ctx.prefs.getString(KEY, null))) }
+    private val _vodMode by lazy { MutableStateFlow(normalize(Ctx.prefs.getString(KEY_VOD, null))) }
+    private val _liveMode by lazy { MutableStateFlow(normalize(Ctx.prefs.getString(KEY_LIVE, null))) }
 
     /** 当前解码方式 (设置页观察). */
-    val mode: StateFlow<String> get() = _mode.asStateFlow()
+    val vodMode: StateFlow<String> get() = _vodMode.asStateFlow()
+    val liveMode: StateFlow<String> get() = _liveMode.asStateFlow()
 
-    val current: String get() = _mode.value
+    fun current(live: Boolean): String = if (live) _liveMode.value else _vodMode.value
 
     /** 全部可选项 (设置页单选列表): IJK 两档只在 IJK 组件就绪后展示. */
     fun options(): List<String> = ORDER.filter { !isIjk(it) || IjkCore.ready }
 
-    fun isIjk(value: String = current): Boolean = value == IJK_HW || value == IJK_SW
+    fun isIjk(value: String): Boolean = value == IJK_HW || value == IJK_SW
 
-    fun isExo(value: String = current): Boolean = !isIjk(value)
-
-    /** 内核名 (错误提示/关于页展示). */
-    fun kernelName(value: String = current): String = if (isIjk(value)) "IJK" else "ExoPlayer"
+    /** 按设置依次尝试的解码方式; 手动指定时只有一项. 自动模式下组件未就绪的 IJK 档跳过. */
+    fun chain(value: String): List<String> =
+        if (value == AUTO) AUTO_CHAIN.filter { !isIjk(it) || IjkCore.ready } else listOf(value)
 
     private fun normalize(value: String?): String = when (value) {
         in ORDER -> value!!
         in LEGACY -> LEGACY[value]!!
-        else -> EXO_HW
+        else -> AUTO
     }
 
-    fun setMode(value: String) {
+    fun setMode(live: Boolean, value: String) {
         val v = normalize(value)
-        _mode.value = v
-        Ctx.prefs.edit().putString(KEY, v).apply()
+        (if (live) _liveMode else _vodMode).value = v
+        Ctx.prefs.edit().putString(if (live) KEY_LIVE else KEY_VOD, v).apply()
     }
 
     fun label(value: String): String = when (value) {
+        EXO_HW -> "EXO硬解"
         EXO_SW -> "EXO软解 (FFmpeg)"
         IJK_HW -> "IJK硬解"
         IJK_SW -> "IJK软解"
-        else -> "EXO硬解"
+        else -> "自动"
     }
 
     /** 一句话说明 (设置页列表副标题, 保持单行可读). */
     fun description(value: String): String = when (value) {
+        EXO_HW -> "EXO 硬解"
         EXO_SW -> "EXO + FFmpeg 软解"
         IJK_HW -> "IJK 硬解 (MediaCodec)"
         IJK_SW -> "IJK 全软解 (FFmpeg)"
-        else -> "EXO 硬解"
+        else -> "失败时自动切换解码方式"
     }
 }
 
@@ -106,15 +116,10 @@ object DecoderPrefs {
  * 音频固定 AUTO, 系统不支持的音频编码 (AC3/EAC3/DTS/TrueHD...) 由 FFmpeg 渲染器接管.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class DecoderController {
+class DecoderController(private val mode: String) {
 
     /** NextLib 的解码器管理器; null = 本播放器没有 FFmpeg 软解. */
     private var manager: DecoderManager? = null
-
-    private var player: ExoPlayer? = null
-
-    /** 无软解组件时, 当前编解码器是按哪个模式选出来的. */
-    private var appliedMode = NextDecoderMode.HARDWARE
 
     private var audioNoticeShown = false
 
@@ -145,13 +150,11 @@ class DecoderController {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-        player = built
-        appliedMode = targetMode()
         if (decoderManager != null) {
             decoderManager.attach(built)
             decoderManager.selectVideoDecoder(targetMode())
             decoderManager.selectAudioDecoder(NextDecoderMode.AUTO)
-        } else if (DecoderPrefs.current == DecoderPrefs.EXO_SW) {
+        } else if (mode == DecoderPrefs.EXO_SW) {
             AppSnackbar.show("软解组件未就绪, 暂按系统软解解码")
         }
         return built
@@ -171,27 +174,17 @@ class DecoderController {
         }
     }
 
-    /** 当前设置对应的视频解码模式. */
-    private fun targetMode(): NextDecoderMode = when (DecoderPrefs.current) {
-        DecoderPrefs.EXO_HW -> NextDecoderMode.HARDWARE
+    /** 本播放器对应的视频解码模式. */
+    private fun targetMode(): NextDecoderMode = when (mode) {
         // 软解组件未就绪时用系统软 MediaCodec 兜底
         DecoderPrefs.EXO_SW ->
             if (manager != null) NextDecoderMode.FFMPEG else NextDecoderMode.SOFTWARE
         else -> NextDecoderMode.HARDWARE
     }
 
-    /** 即将播放新的媒体项 (换集 / 换台 / 换源 / 重试): 设置有变则应用新设置. */
+    /** 即将播放新的媒体项 (换集 / 换台 / 换源 / 重试). */
     fun newItem() {
         audioNoticeShown = false
-        val target = targetMode()
-        val decoderManager = manager
-        if (decoderManager != null) {
-            // 模式没变时 select 内部 no-op; 变了会 stop+prepare, 随后 open() 反正要重新 prepare
-            decoderManager.selectVideoDecoder(target)
-        } else if (target != appliedMode) {
-            player?.stop() // 释放旧编解码器, 下次 prepare 重新挑选
-        }
-        appliedMode = target
     }
 
     /** 给错误提示用: 当前实际使用的解码方式. */

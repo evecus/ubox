@@ -1,7 +1,6 @@
 package com.me.ubox.player
 
 import android.view.Surface
-import com.me.ubox.ui.AppSnackbar
 
 /**
  * 一次播放请求 (点播/直播共用): 地址 + 请求头 + 显式类型 + 起始位置 + 是否直播.
@@ -101,14 +100,8 @@ object PlayerEngines {
     const val ERROR_NO_DECODER = -1000
 
     /**
-     * 创建内核, 按解码方式设置 (EXO硬/EXO软/IJK硬/IJK软) 分派.
-     * IJK 两档需要 [IjkCore] 组件; 未就绪时回退 ExoPlayer 并提示 (设置项本身已过滤, 这里只兜底).
+     * 创建播放器. 实际内核 (EXO / IJK) 在每次 [PlayerEngine.open] 时按点播或直播的解码设置决定,
+     * [live] 只用于内核调参.
      */
-    fun create(live: Boolean = false): PlayerEngine {
-        if (DecoderPrefs.isIjk()) {
-            if (IjkCore.ready) return IjkEngine(live)
-            AppSnackbar.show("IJK 组件未就绪, 暂用 ExoPlayer 播放")
-        }
-        return ExoEngine(live)
-    }
+    fun create(live: Boolean = false): DecoderEngine = DecoderEngine(live)
 }

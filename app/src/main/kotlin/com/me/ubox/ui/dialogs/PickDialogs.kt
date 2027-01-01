@@ -3,6 +3,7 @@ package com.me.ubox.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -184,6 +185,7 @@ fun InfoDialog(
     text: String,
     onDismiss: () -> Unit,
     onCopy: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     AlertDialog(
@@ -208,9 +210,12 @@ fun InfoDialog(
         confirmButton = {
             TvDialogButton(label = "关闭", onClick = onDismiss)
         },
-        dismissButton = if (onCopy != null && text.isNotEmpty()) {
+        dismissButton = if (onClear != null || (onCopy != null && text.isNotEmpty())) {
             {
-                TvDialogButton(label = "复制", onClick = onCopy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onClear != null) TvDialogButton(label = "清空", onClick = onClear)
+                    if (onCopy != null && text.isNotEmpty()) TvDialogButton(label = "复制", onClick = onCopy)
+                }
             }
         } else {
             null

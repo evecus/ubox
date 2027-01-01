@@ -17,9 +17,9 @@ import androidx.media3.exoplayer.ExoPlayer
  * 本类只做 内核事件 → [PlayerListener] 的翻译, 让上层与内核无关.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class ExoEngine(private val live: Boolean = false) : PlayerEngine {
+class ExoEngine(private val live: Boolean, mode: String) : PlayerEngine {
 
-    private val decoder = DecoderController()
+    private val decoder = DecoderController(mode)
     private var exo: ExoPlayer = decoder.createPlayer(live)
 
     private var surface: Surface? = null
@@ -177,5 +177,5 @@ class ExoEngine(private val live: Boolean = false) : PlayerEngine {
         exo.release()
     }
 
-    override fun describe(): String = "${DecoderPrefs.kernelName()} · ${decoder.describe()}"
+    override fun describe(): String = "ExoPlayer · ${decoder.describe()}"
 }

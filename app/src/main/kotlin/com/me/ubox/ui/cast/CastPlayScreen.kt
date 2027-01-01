@@ -1,5 +1,6 @@
 package com.me.ubox.ui.cast
 
+import androidx.compose.runtime.key
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -229,15 +230,18 @@ fun CastPlayScreen(vm: CastPlayViewModel = viewModel()) {
                 }
             },
     ) {
-        VideoSurfaceView(
-            modifier = Modifier.fillMaxSize(),
-            aspectRatio = if (state.aspect > 0f) state.aspect else null,
-            scaleType = state.scaleType,
-            videoWidthPx = state.videoWidth,
-            videoHeightPx = state.videoHeight,
-            onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
-            onSurfaceDispose = { vm.detachSurface() },
-        )
+        // 换解码方式需要新 Surface 时按代次重建.
+        key(vm.surfaceGeneration.collectAsStateWithLifecycle().value) {
+            VideoSurfaceView(
+                modifier = Modifier.fillMaxSize(),
+                aspectRatio = if (state.aspect > 0f) state.aspect else null,
+                scaleType = state.scaleType,
+                videoWidthPx = state.videoWidth,
+                videoHeightPx = state.videoHeight,
+                onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
+                onSurfaceDispose = { vm.detachSurface() },
+            )
+        }
         DanmakuLayer(modifier = Modifier.fillMaxSize())
 
         if (showControls) {

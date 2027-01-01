@@ -1,5 +1,6 @@
 package com.me.ubox.ui.vod
 
+import androidx.compose.runtime.key
 import android.app.Activity
 import android.content.Context
 import android.content.ClipboardManager
@@ -572,15 +573,18 @@ private fun SmallLayout(
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.Black),
             ) {
-                VideoSurfaceView(
-                    modifier = Modifier.fillMaxSize(),
-                    aspectRatio = if (aspect > 0f) aspect else null,
-                    scaleType = scaleType,
-                    videoWidthPx = vw,
-                    videoHeightPx = vh,
-                    onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
-                    onSurfaceDispose = { vm.detachSurface() },
-                )
+                // 换解码方式需要新 Surface 时按代次重建.
+                key(vm.surfaceGeneration.collectAsStateWithLifecycle().value) {
+                    VideoSurfaceView(
+                        modifier = Modifier.fillMaxSize(),
+                        aspectRatio = if (aspect > 0f) aspect else null,
+                        scaleType = scaleType,
+                        videoWidthPx = vw,
+                        videoHeightPx = vh,
+                        onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
+                        onSurfaceDispose = { vm.detachSurface() },
+                    )
+                }
                 DanmakuLayer(modifier = Modifier.fillMaxSize())
                 if (loading || buffering) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(38.dp))
@@ -976,15 +980,18 @@ private fun FullscreenPlayer(
                 }
             },
     ) {
-        VideoSurfaceView(
-            modifier = Modifier.fillMaxSize(),
-            aspectRatio = if (aspect > 0f) aspect else null,
-            scaleType = scaleType,
-            videoWidthPx = vw,
-            videoHeightPx = vh,
-            onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
-            onSurfaceDispose = { vm.detachSurface() },
-        )
+        // 换解码方式需要新 Surface 时按代次重建.
+        key(vm.surfaceGeneration.collectAsStateWithLifecycle().value) {
+            VideoSurfaceView(
+                modifier = Modifier.fillMaxSize(),
+                aspectRatio = if (aspect > 0f) aspect else null,
+                scaleType = scaleType,
+                videoWidthPx = vw,
+                videoHeightPx = vh,
+                onSurfaceReady = { view -> vm.attachSurface(view.holder.surface) },
+                onSurfaceDispose = { vm.detachSurface() },
+            )
+        }
         DanmakuLayer(modifier = Modifier.fillMaxSize())
 
         if (overlay) {

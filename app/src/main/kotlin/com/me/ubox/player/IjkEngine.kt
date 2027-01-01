@@ -8,15 +8,13 @@ import tv.danmaku.ijk.media.player.IjkMediaPlayer
 /**
  * IJK (ijkplayer) 内核.
  *
- * 硬解/软解由 [DecoderPrefs] 四档设置决定 (IJK硬解/IJK软解): 硬解走 MediaCodec
+ * 硬解/软解由构造参数决定 (IJK硬解/IJK软解): 硬解走 MediaCodec
  * (mediacodec=1 组), 软解走内置 FFmpeg (mediacodec=0 组). 通用/直播参数对齐 NovaTV.
  *
  * 换媒体项时重建内核实例 (对照 NovaTV VideoView 每次播放都重建): ijk 的
  * option 只在 prepare 前生效, reset 后不完整保留, 重建是最可靠的路径.
  */
-class IjkEngine(private val live: Boolean = false) : PlayerEngine {
-
-    private val hw: Boolean = DecoderPrefs.current == DecoderPrefs.IJK_HW
+class IjkEngine(private val live: Boolean, private val hw: Boolean) : PlayerEngine {
 
     private var player: IjkMediaPlayer? = null
 
@@ -29,6 +27,9 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
     private var playRequested = false
 
     private var ready = false
+
+    /** 最近一次上报给监听方的播放状态. */
+    private var reportedPlaying = false
 
     private var speed = 1f
 
@@ -95,7 +96,10 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         applyOptions(mp)
 
         mp.setOnPreparedListener { onPrepared() }
-        mp.setOnCompletionListener { listener?.onEnded() }
+        mp.setOnCompletionListener {
+            reportPlaying(false)
+            listener?.onEnded()
+        }
         mp.setOnBufferingUpdateListener { _, percent -> bufferPercent = percent }
         mp.setOnInfoListener { _, what, extra -> onInfo(what, extra) }
         mp.setOnErrorListener { _, what, extra -> onError(what, extra) }
@@ -203,10 +207,18 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         // start-on-prepared=1 时 ijk 起播即自动 start: 用户没要求播就立刻压回暂停
         if (playRequested && !background) {
             safe { player?.start() }
+            reportPlaying(true)
         } else {
             playRequested = false
             safe { player?.pause() }
+            reportPlaying(false)
         }
+    }
+
+    private fun reportPlaying(playing: Boolean) {
+        if (playing == reportedPlaying) return
+        reportedPlaying = playing
+        listener?.onPlayingChanged(playing)
     }
 
     private fun onInfo(what: Int, extra: Int): Boolean {
@@ -230,6 +242,7 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
     }
 
     private fun onError(what: Int, extra: Int): Boolean {
+        reportPlaying(false)
         listener?.onBuffering(false)
         val kernel = "IJK" + if (hw) "硬解" else "软解"
         val hint = when (what) {
@@ -291,7 +304,7 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         applyStreamOptions(mp, request.url)
         applyHeaders(mp, request.headers)
         safe { mp.setDataSource(request.url) }
-        pendingResumeMs = if (pos > 0) pos else -1L
+        if (pos > 0) pendingResumeMs = pos
         safe { mp.prepareAsync() }
         if (resumePlay) play()
     }
@@ -304,7 +317,9 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         lastH = 0
         lastSar = 1f
         lastRequest = request
-        pendingResumeMs = -1L
+        // 续播 / 片头位置: 就绪后 seek 过去.
+        pendingResumeMs = if (!request.live && request.startMs > 0) request.startMs else -1L
+        reportPlaying(false)
         // 重建内核: option 只在 prepare 前生效
         rebuild()
         val mp = player ?: return
@@ -317,17 +332,22 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
     override fun play() {
         if (background) return
         playRequested = true
-        if (ready) safe { player?.start() }
+        if (ready) {
+            safe { player?.start() }
+            reportPlaying(true)
+        }
     }
 
     override fun pause() {
         playRequested = false
         if (ready) safe { player?.pause() }
+        reportPlaying(false)
     }
 
     override fun stop() {
         ready = false
         safe { player?.stop() }
+        reportPlaying(false)
     }
 
     override fun seekTo(ms: Long) {
