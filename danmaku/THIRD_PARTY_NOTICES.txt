@@ -1,0 +1,24 @@
+PandaTv Danmaku Kotlin Library - Third-party notices
+
+This library is a Kotlin port of the danmaku capture and matching layer in
+PandaTv 1.2.17 (src/main/danmu/), which in turn incorporates code adapted from
+huangxd-/danmu_api (https://github.com/huangxd-/danmu_api).
+
+The adapted code includes platform source adapters, matching and ranking logic,
+segment selection, protobuf/XML/Brotli codecs, and comment normalization/filtering.
+It is distributed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+The full license text is in LICENSE-AGPL-3.0.txt.
+
+If you distribute a binary built from this library (e.g. an AAR or an APK),
+AGPL-3.0 requires you to also make the corresponding complete source code
+available to users under the same license.
+
+Runtime dependencies used by this library:
+- Kotlin Coroutines (Apache-2.0)
+- OkHttp (Apache-2.0)
+- org.brotli:dec (MIT)
+- org.json (JSON License) - provided by the Android framework on Android,
+  used only for the JVM danmaku-core module
+
+Platform danmaku endpoints, signatures and secret constants are third-party
+non-public interfaces; availability is not guaranteed.

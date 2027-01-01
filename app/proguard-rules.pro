@@ -27,7 +27,7 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# ---------------------------------------------------------------- 弹幕库 (com.github.aazz77.danmaku-kotlin / com.api.danmaku)
+# ---------------------------------------------------------------- 内置弹幕库 (:danmaku / com.api.danmaku)
 -keep class com.api.danmaku.** { *; }
 -dontwarn org.brotli.**
 
