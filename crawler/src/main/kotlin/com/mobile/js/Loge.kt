@@ -14,9 +14,14 @@ object Loge {
 
     private val lock = Any()
 
+    /** 引擎日志开关, 默认关闭. 由 App 侧 LogPrefs 按用户设置赋值. */
+    @Volatile
+    var enabled = false
+
     /// 同时写 logcat 与文件 (filesDir/engine.log, 超限截断保留尾部),
     /// 供设置页「查看引擎日志」导出, 用户回传诊断 jar/爬虫问题.
     fun i(msg: String?) {
+        if (!enabled) return
         try {
             android.util.Log.i(TAG, msg ?: "")
             write("I", msg)
@@ -25,10 +30,21 @@ object Loge {
     }
 
     fun e(msg: String?) {
+        if (!enabled) return
         try {
             android.util.Log.e(TAG, msg ?: "")
             write("E", msg)
         } catch (ignored: Throwable) {
+        }
+    }
+
+    /** 清空 engine.log, 与写入共用锁. 返回是否成功. */
+    fun clear(): Boolean = synchronized(lock) {
+        try {
+            val file = File(App.get().filesDir, "engine.log")
+            !file.exists() || file.delete()
+        } catch (ignored: Throwable) {
+            false
         }
     }
 
