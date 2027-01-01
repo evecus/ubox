@@ -56,6 +56,10 @@ object IjkCore {
     private val _state = MutableStateFlow(State.MISSING)
     val state: StateFlow<State> get() = _state.asStateFlow()
 
+    /** 最近一次失败的具体原因 (设置页显示用); 新一轮尝试开始时清空. */
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> get() = _lastError.asStateFlow()
+
     val ready: Boolean get() = _state.value == State.READY
 
     /** 当前 **进程** 的架构 (64 位芯片 + 32 位系统的盒子要用 v7a). */
@@ -73,6 +77,7 @@ object IjkCore {
             return
         }
         _state.value = State.DOWNLOADING
+        _lastError.value = null
         scope.launch {
             try {
                 // noBackupFilesDir: so 不进系统备份; 必须是内部存储, SD 卡上的 so 无法加载.
@@ -84,26 +89,40 @@ object IjkCore {
                 }
                 load(dir)
                 _state.value = State.READY
+                _lastError.value = null
                 if (!cached) AppSnackbar.show("IJK 组件下载并加载成功")
             } catch (e: Throwable) {
                 // UnsatisfiedLinkError 是 Error, 所以捕获 Throwable.
                 Log.w(TAG, "ijk player unavailable", e)
+                _lastError.value = e.message ?: e.javaClass.simpleName
                 _state.value = State.FAILED
             }
         }
     }
+
+    /** 下载失败: 携带每个源的具体原因, 设置页原样显示. */
+    private class DownloadException(message: String) : Exception(message)
 
     private suspend fun download(abi: String): ByteArray {
         val urls = listOf(
             "https://cdn.jsdelivr.net/gh/evecus/ubox@$BRANCH/$abi.zip",
             "https://raw.githubusercontent.com/evecus/ubox/$BRANCH/$abi.zip",
         )
+        val reasons = mutableListOf<String>()
         for (url in urls) {
-            val bytes = Http.getBytes(url, long = true) ?: continue
+            val host = runCatching { java.net.URI(url).host }.getOrNull() ?: url
+            val bytes = try {
+                Http.getBytesLongOrThrow(url)
+            } catch (e: Throwable) {
+                Log.w(TAG, "$host: ${Http.describe(e)}")
+                reasons.add("$host: ${Http.describe(e)}")
+                continue
+            }
             if (sha256(bytes) == SHA256[abi]) return bytes
             Log.w(TAG, "checksum mismatch: $url")
+            reasons.add("$host: 内容校验不匹配")
         }
-        error("download failed")
+        throw DownloadException("所有下载源均失败 (${reasons.joinToString("; ")})")
     }
 
     private fun sha256(bytes: ByteArray): String =
@@ -137,7 +156,7 @@ object IjkCore {
         } catch (e: Throwable) {
             // 文件损坏: 删掉, 下次重新下载.
             dir.deleteRecursively()
-            throw e
+            throw IllegalStateException("加载失败 (${e.message})", e)
         }
     }
 

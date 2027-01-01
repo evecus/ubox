@@ -40,7 +40,7 @@ object Http {
     /** 非 2xx / 空内容: 带原因抛出, 上层据此给出具体中文提示 (而不是统一"失败"). */
     class HttpFailure(val code: Int, message: String) : java.io.IOException(message)
 
-    /** 大体积 GET, 失败抛 [HttpFailure] / IOException (不吞异常). */
+    /** 大体积 GET (文本). 非 2xx / 空内容: 带原因抛出, 上层据此给出具体中文提示 (而不是统一"失败"). */
     suspend fun getTextLongOrThrow(
         url: String,
         ua: String = DEFAULT_UA,
@@ -52,6 +52,31 @@ object Http {
             if (bytes.isEmpty()) throw HttpFailure(0, "empty")
             decodeBody(bytes)
         }
+    }
+
+    /** 大体积 GET (字节, 组件 so 下载用). 失败抛 [HttpFailure] / IOException (不吞异常). */
+    suspend fun getBytesLongOrThrow(
+        url: String,
+        ua: String = DEFAULT_UA,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("User-Agent", ua).get().build()
+        longClient.newCall(request).execute().use { resp ->
+            if (resp.code !in 200..299) throw HttpFailure(resp.code, "HTTP ${resp.code}")
+            val bytes = resp.body?.bytes() ?: throw HttpFailure(0, "empty")
+            if (bytes.isEmpty()) throw HttpFailure(0, "empty")
+            bytes
+        }
+    }
+
+    /** 把网络层异常翻译成一句中文 (设置页直接显示用). */
+    fun describe(e: Throwable): String = when (e) {
+        is HttpFailure -> if (e.code == 0) "响应为空" else "HTTP ${e.code}"
+        is java.net.UnknownHostException -> "域名无法解析 (被墙或断网)"
+        is java.net.ConnectException -> "连接失败"
+        is java.net.SocketTimeoutException -> "连接或读取超时"
+        is javax.net.ssl.SSLException -> "TLS 握手失败"
+        is java.io.IOException -> "网络错误"
+        else -> e.javaClass.simpleName
     }
 
     /** GET 文本. 失败/非 2xx/空 body 返回 null. */

@@ -165,7 +165,9 @@ fun SettingsScreen() {
     val hasWallpaper = com.me.ubox.ui.theme.LocalUboxWallpaper.current != null
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
     val softState by SoftDecoder.state.collectAsStateWithLifecycle()
+    val softError by SoftDecoder.lastError.collectAsStateWithLifecycle()
     val ijkState by IjkCore.state.collectAsStateWithLifecycle()
+    val ijkError by IjkCore.lastError.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
     var showDanmuApi by remember { mutableStateOf(false) }
@@ -583,7 +585,9 @@ fun SettingsScreen() {
                         SoftDecoder.State.MISSING -> "未下载, 点击下载"
                         SoftDecoder.State.DOWNLOADING -> "下载中…"
                         SoftDecoder.State.READY -> "已就绪"
-                        SoftDecoder.State.FAILED -> "下载或加载失败, 点击重试"
+                        SoftDecoder.State.FAILED ->
+                            if (softError.isNullOrBlank()) "下载或加载失败, 点击重试"
+                            else "下载或加载失败: $softError, 点击重试"
                         SoftDecoder.State.UNSUPPORTED -> "当前设备架构不支持"
                     },
                 )
@@ -600,7 +604,9 @@ fun SettingsScreen() {
                         IjkCore.State.MISSING -> "未下载, 点击下载 (IJK 硬解/软解需要)"
                         IjkCore.State.DOWNLOADING -> "下载中…"
                         IjkCore.State.READY -> "已就绪"
-                        IjkCore.State.FAILED -> "下载或加载失败, 点击重试"
+                        IjkCore.State.FAILED ->
+                            if (ijkError.isNullOrBlank()) "下载或加载失败, 点击重试"
+                            else "下载或加载失败: $ijkError, 点击重试"
                         IjkCore.State.UNSUPPORTED -> "当前设备架构不支持"
                     },
                 )
