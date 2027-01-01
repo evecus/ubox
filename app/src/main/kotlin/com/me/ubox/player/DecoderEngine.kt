@@ -137,7 +137,7 @@ class DecoderEngine(private val live: Boolean) : PlayerEngine {
             engine = when (mode) {
                 DecoderPrefs.IJK_HW -> IjkEngine(live, hw = true)
                 DecoderPrefs.IJK_SW -> IjkEngine(live, hw = false)
-                else -> ExoEngine(live, mode)
+                else -> ExoEngine(live)
             }
             delegate = engine
             delegateMode = mode
@@ -221,11 +221,7 @@ class DecoderEngine(private val live: Boolean) : PlayerEngine {
             code != 1002 && code !in 2000..2999 && code !in 6000..6999
         }
 
-    private fun usesMediaCodec(mode: String): Boolean = when (mode) {
-        DecoderPrefs.IJK_SW -> false
-        DecoderPrefs.EXO_SW -> !SoftDecoder.ready
-        else -> true
-    }
+    private fun usesMediaCodec(mode: String): Boolean = mode != DecoderPrefs.IJK_SW
 
     private fun markSurface() {
         if (delegate != null && !usesMediaCodec(delegateMode)) surface?.let { cpuSurface = it }

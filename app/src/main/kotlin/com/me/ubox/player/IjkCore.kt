@@ -21,7 +21,7 @@ import java.util.zip.ZipInputStream
 
 /**
  * IJK 播放内核组件 (libijkffmpeg / libijksdl / libijkplayer): 不打进 APK,
- * 启动后在后台下载、校验并加载. 与 [SoftDecoder] 同一套模式.
+ * 启动后在后台下载、校验并加载.
  *
  * so 来源于 NovaTV 的 player 模块 jniLibs (zip 内 libijkplayer.so 与 NovaTV 的
  * libplayer.so 是同一二进制); zip 里另有 libxl_stat.so (迅雷 p2p 统计库),

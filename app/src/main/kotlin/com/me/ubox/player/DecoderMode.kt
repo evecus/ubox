@@ -1,19 +1,21 @@
 package com.me.ubox.player
 
+import android.content.Context
+import android.os.Handler
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.me.ubox.data.Ctx
 import com.me.ubox.ui.AppSnackbar
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode as NextDecoderMode
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,23 +23,21 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 解码方式设置 (设置页 → 播放 → 点播解码 / 直播解码). 两项各自保存, 选项与逻辑相同.
  *
- * 五档:
- *   auto   自动 (默认): 按 EXO硬解 → IJK硬解 → IJK软解 → EXO软解 依次尝试 (见 [DecoderEngine]);
+ * 四档 (已移除 EXO 软解):
+ *   auto   自动 (默认): 按 EXO硬解 → IJK硬解 → IJK软解 依次尝试 (见 [DecoderEngine]);
  *   exo_hw EXO硬解: 只用硬件 MediaCodec;
  *   ijk_hw IJK硬解: ijkplayer + MediaCodec ([IjkEngine], 需 [IjkCore] 组件);
- *   ijk_sw IJK软解: ijkplayer + 内置 FFmpeg ([IjkEngine], 需 [IjkCore] 组件);
- *   exo_sw EXO软解: FFmpeg/dav1d 软解渲染器 ([SoftDecoder] 组件, 未就绪时按系统软解处理).
+ *   ijk_sw IJK软解: ijkplayer + 内置 FFmpeg ([IjkEngine], 需 [IjkCore] 组件).
  *
  * 手动指定某一档时不自动切换解码方式.
  * IJK 两档只在 [IjkCore] 就绪后出现在设置列表里 ([options] 过滤).
- * 音频始终自动兜底: Exo 路径由 FFmpeg 渲染器接管 (AC3/EAC3/DTS/TrueHD 等),
- * IJK 路径由内置 FFmpeg 解码.
+ * 音频始终自动兜底: Exo 路径由内置 libffmpegJNI.so 的 FfmpegAudioRenderer 接管
+ * (AC3/EAC3/DTS/TrueHD/MLP/FLAC/ALAC 等), IJK 路径由内置 FFmpeg 解码.
  */
 object DecoderPrefs {
 
     const val AUTO = "auto"
     const val EXO_HW = "exo_hw"
-    const val EXO_SW = "exo_sw"
     const val IJK_HW = "ijk_hw"
     const val IJK_SW = "ijk_sw"
 
@@ -46,15 +46,16 @@ object DecoderPrefs {
     private const val KEY_LIVE = "decoder_mode_live"
 
     /** 设置页选项顺序. */
-    private val ORDER = listOf(AUTO, EXO_HW, IJK_HW, IJK_SW, EXO_SW)
+    private val ORDER = listOf(AUTO, EXO_HW, IJK_HW, IJK_SW)
 
     /** 自动模式的尝试顺序. */
-    private val AUTO_CHAIN = listOf(EXO_HW, IJK_HW, IJK_SW, EXO_SW)
+    private val AUTO_CHAIN = listOf(EXO_HW, IJK_HW, IJK_SW)
 
-    /** 旧版三档 (自动/硬解/软解) 的迁移; "auto" 与现在的自动同名, 无需映射. */
+    /** 旧版三档 (自动/硬解/软解) 及已移除的 exo_sw 迁移; "auto" 与现在的自动同名. */
     private val LEGACY = mapOf(
         "hard" to EXO_HW,
-        "soft" to EXO_SW,
+        "soft" to AUTO,
+        "exo_sw" to AUTO,
     )
 
     private val _vodMode by lazy { MutableStateFlow(normalize(Ctx.prefs.getString(KEY_VOD, null))) }
@@ -89,7 +90,6 @@ object DecoderPrefs {
 
     fun label(value: String): String = when (value) {
         EXO_HW -> "EXO硬解"
-        EXO_SW -> "EXO软解 (FFmpeg)"
         IJK_HW -> "IJK硬解"
         IJK_SW -> "IJK软解"
         else -> "自动"
@@ -97,8 +97,7 @@ object DecoderPrefs {
 
     /** 一句话说明 (设置页列表副标题, 保持单行可读). */
     fun description(value: String): String = when (value) {
-        EXO_HW -> "EXO 硬解"
-        EXO_SW -> "EXO + FFmpeg 软解"
+        EXO_HW -> "EXO 硬解 (音频自动软解)"
         IJK_HW -> "IJK 硬解 (MediaCodec)"
         IJK_SW -> "IJK 全软解 (FFmpeg)"
         else -> "失败时自动切换解码方式"
@@ -106,38 +105,44 @@ object DecoderPrefs {
 }
 
 /**
- * 每个 ExoPlayer 一个. 按创建时软解组件 ([SoftDecoder]) 是否就绪分两条路径:
- *   就绪   → NextLib 的 [NextRenderersFactory] + [DecoderManager] (MediaCodec + FFmpeg/dav1d);
- *   未就绪 → media3 默认渲染器, 只有 MediaCodec (硬解 / 系统软解).
+ * 每个 ExoPlayer 一个, 点播/直播共用.
  *
- * EXO 两档的映射:
- *   exo_hw → HARDWARE  (只用硬 MediaCodec);
- *   exo_sw → FFMPEG    (FFmpeg/dav1d; 组件未就绪时用系统软 MediaCodec 兜底).
- * 音频固定 AUTO, 系统不支持的音频编码 (AC3/EAC3/DTS/TrueHD...) 由 FFmpeg 渲染器接管.
+ * 视频只用硬件 MediaCodec (失败时由 [DecoderEngine] 自动链切到 IJK);
+ * 音频在 MediaCodec 之后追加 [FfmpegAudioRenderer] (来自 libffmpegJNI.so):
+ * 硬解优先, 设备不支持 AC3/EAC3/DTS/TrueHD 等编码时自动回落 FFmpeg 软解.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class DecoderController(private val mode: String) {
-
-    /** NextLib 的解码器管理器; null = 本播放器没有 FFmpeg 软解. */
-    private var manager: DecoderManager? = null
+class DecoderController {
 
     private var audioNoticeShown = false
 
-    /** 软解组件在本播放器创建之后才就绪: 需要重建播放器才能用上. */
-    fun needsRebuild(): Boolean = manager == null && SoftDecoder.ready
-
-    /** 创建按解码方式配置好的 ExoPlayer (点播/直播共用). 必须在主线程调用. */
+    /** 创建按解码方式配置好的 ExoPlayer. 必须在主线程调用. */
     fun createPlayer(live: Boolean): ExoPlayer {
-        val decoderManager = if (SoftDecoder.ready) DecoderManager() else null
-        manager = decoderManager
-        val renderers = if (decoderManager != null) {
-            NextRenderersFactory(Ctx.app).setDecoderManager(decoderManager)
-        } else {
-            DefaultRenderersFactory(Ctx.app).setMediaCodecSelector(systemSelector)
+        val renderers = object : DefaultRenderersFactory(Ctx.app) {
+            override fun buildAudioRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: AudioSink,
+                eventHandler: Handler,
+                eventListener: AudioRendererEventListener,
+                out: ArrayList<Renderer>,
+            ) {
+                super.buildAudioRenderers(
+                    context, extensionRendererMode, mediaCodecSelector,
+                    enableDecoderFallback, audioSink, eventHandler, eventListener, out,
+                )
+                // 放在 MediaCodec 音频渲染器之后: 硬解优先, 不支持的编码自动回落音频软解.
+                out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+            }
         }
-        // 同类解码器列表内初始化失败时依次尝试下一个 (例如多个硬件解码器)
-        renderers.setEnableDecoderFallback(true)
-        val built = ExoPlayer.Builder(Ctx.app, renderers)
+            // OFF: 不加载 AAR 里的空壳 ExperimentalFfmpegVideoRenderer, 只注册音频软解.
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setMediaCodecSelector(hardwareSelector)
+            // 同类解码器列表内初始化失败时依次尝试下一个 (例如多个硬件解码器)
+            .setEnableDecoderFallback(true)
+        return ExoPlayer.Builder(Ctx.app, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(PlayerDataSourceFactory))
             .setLoadControl(BufferProfile.loadControl(Ctx.app, live))
             // 音频焦点: 其他应用开始出声时自动暂停/压低; 拔耳机时暂停.
@@ -150,36 +155,12 @@ class DecoderController(private val mode: String) {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-        if (decoderManager != null) {
-            decoderManager.attach(built)
-            decoderManager.selectVideoDecoder(targetMode())
-            decoderManager.selectAudioDecoder(NextDecoderMode.AUTO)
-        } else if (mode == DecoderPrefs.EXO_SW) {
-            AppSnackbar.show("软解组件未就绪, 暂按系统软解解码")
-        }
-        return built
     }
 
-    /** 默认渲染器用的解码器筛选: 只约束视频. */
-    private val systemSelector = MediaCodecSelector { mimeType, secure, tunneling ->
-        val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
-        if (!MimeTypes.isVideo(mimeType)) {
-            all
-        } else {
-            when (targetMode()) {
-                NextDecoderMode.HARDWARE -> all.filter { it.hardwareAccelerated }
-                NextDecoderMode.SOFTWARE -> all.filter { it.softwareOnly }
-                else -> all.sortedBy { if (it.hardwareAccelerated) 0 else 1 }
-            }
-        }
-    }
-
-    /** 本播放器对应的视频解码模式. */
-    private fun targetMode(): NextDecoderMode = when (mode) {
-        // 软解组件未就绪时用系统软 MediaCodec 兜底
-        DecoderPrefs.EXO_SW ->
-            if (manager != null) NextDecoderMode.FFMPEG else NextDecoderMode.SOFTWARE
-        else -> NextDecoderMode.HARDWARE
+    /** 只用硬件 MediaCodec; 音频不支持时回落 FfmpegAudioRenderer, 视频失败时切 IJK. */
+    private val hardwareSelector = MediaCodecSelector { mimeType, secure, tunneling ->
+        MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+            .filter { it.hardwareAccelerated }
     }
 
     /** 即将播放新的媒体项 (换集 / 换台 / 换源 / 重试). */
@@ -188,11 +169,7 @@ class DecoderController(private val mode: String) {
     }
 
     /** 给错误提示用: 当前实际使用的解码方式. */
-    fun describe(): String = when (targetMode()) {
-        NextDecoderMode.HARDWARE -> "硬解"
-        NextDecoderMode.SOFTWARE -> "系统软解"
-        else -> "FFmpeg 软解"
-    }
+    fun describe(): String = "硬解"
 
     /** [onTracks] 的结果. */
     enum class TracksCheck { OK, UNSUPPORTED }
@@ -202,11 +179,11 @@ class DecoderController(private val mode: String) {
      * 直接按失败处理让调用方报错.
      */
     fun onTracks(player: ExoPlayer, tracks: Tracks): TracksCheck {
-        if (manager == null && !audioNoticeShown && tracks.containsType(C.TRACK_TYPE_AUDIO) &&
+        if (!audioNoticeShown && tracks.containsType(C.TRACK_TYPE_AUDIO) &&
             !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
         ) {
             audioNoticeShown = true
-            AppSnackbar.show("该音频格式需要软解组件, 当前尚未就绪")
+            AppSnackbar.show("该音频格式不受支持 (libffmpegJNI.so 不可用)")
         }
         val hasVideo = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
         if (!hasVideo || tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return TracksCheck.OK

@@ -13,16 +13,14 @@ import androidx.media3.exoplayer.ExoPlayer
 /**
  * ExoPlayer (media3) 内核.
  *
- * 解码器过滤 (EXO硬解/EXO软解) 由 [DecoderController] 负责 (见 DecoderMode.kt),
+ * 解码器过滤 (EXO硬解 + libffmpegJNI.so 音频软解) 由 [DecoderController] 负责 (见 DecoderMode.kt),
  * 本类只做 内核事件 → [PlayerListener] 的翻译, 让上层与内核无关.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class ExoEngine(private val live: Boolean, mode: String) : PlayerEngine {
+class ExoEngine(private val live: Boolean) : PlayerEngine {
 
-    private val decoder = DecoderController(mode)
+    private val decoder = DecoderController()
     private var exo: ExoPlayer = decoder.createPlayer(live)
-
-    private var surface: Surface? = null
 
     override var listener: PlayerListener? = null
 
@@ -103,20 +101,6 @@ class ExoEngine(private val live: Boolean, mode: String) : PlayerEngine {
         exo.addListener(playerListener)
     }
 
-    /** 软解组件就绪后换一个带 FFmpeg 渲染器的播放器, 保留表面/倍速/播放意图. */
-    private fun rebuild() {
-        val old = exo
-        val playWhenReady = old.playWhenReady
-        val speed = old.playbackParameters.speed
-        old.removeListener(playerListener)
-        old.release()
-        exo = decoder.createPlayer(live)
-        exo.addListener(playerListener)
-        exo.setVideoSurface(surface)
-        exo.setPlaybackSpeed(speed)
-        exo.playWhenReady = playWhenReady
-    }
-
     override val isPlaying: Boolean get() = exo.isPlaying
 
     override val currentPosition: Long get() = exo.currentPosition.coerceAtLeast(0L)
@@ -127,7 +111,6 @@ class ExoEngine(private val live: Boolean, mode: String) : PlayerEngine {
     override val bufferedPosition: Long get() = exo.bufferedPosition.coerceAtLeast(0L)
 
     override fun setSurface(surface: Surface?) {
-        this.surface = surface
         exo.setVideoSurface(surface)
     }
 
@@ -135,7 +118,6 @@ class ExoEngine(private val live: Boolean, mode: String) : PlayerEngine {
         PlayerHeaders.current = request.headers
         ready = false
         behindWindowCount = 0
-        if (decoder.needsRebuild()) rebuild()
         decoder.newItem()
         val item = MediaItem.Builder()
             .setUri(request.url)

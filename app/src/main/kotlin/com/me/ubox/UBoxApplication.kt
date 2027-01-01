@@ -15,7 +15,6 @@ import com.me.ubox.data.Wallpaper
 import com.me.ubox.data.live.LiveStore
 import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.player.IjkCore
-import com.me.ubox.player.SoftDecoder
 import com.whl.quickjs.android.QuickJSLoader
 
 /**
@@ -51,8 +50,7 @@ class UBoxApplication : Application() {
         ApiSourceStore.load()
         CastPrefs.load()
         LiveStore.init()
-        // 软解/IJK 的 so 都不在 APK 里: 后台下载/加载.
-        SoftDecoder.ensure()
+        // libffmpegJNI.so 随 APK 打包, 无需下载; IJK 的 so 仍在后台下载/加载.
         IjkCore.ensure()
     }
 }

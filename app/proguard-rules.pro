@@ -56,9 +56,12 @@
 # 都会导致 JNI_OnLoad 返回 -1 (报错 "JNI_OnLoad failed on a previous attempt").
 -keep class tv.danmaku.** { *; }
 
-# ---------------------------------------------------------------- nextlib 软解 (JNI)
-# libmedia3ext.so 按原类名绑定 FFmpegApi / NextLib 渲染器, 同理整包 keep.
--keep class io.github.anilbeesetti.nextlib.** { *; }
+# ---------------------------------------------------------------- libffmpegJNI.so 音频软解 (JNI)
+# libffmpegJNI.so 的 JNI 符号按原类名绑定 FfmpegLibrary / FfmpegAudioDecoder 的 native 方法.
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
 
 # crawler 的辅助包 (com.mobile.js.App 等): 爬虫 jar 的 dex 在运行时直接引用
 # 这些类, 不会出现在 app 静态可达图里, 必须显式 keep.

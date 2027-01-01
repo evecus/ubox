@@ -91,13 +91,8 @@ android {
     }
 
     packaging {
-        // NextLib 的 FFmpeg so 不打进 APK, 运行时下载 (见 player/SoftDecoder.kt).
-        jniLibs {
-            excludes += [
-                "**/libavutil.so", "**/libswresample.so", "**/libswscale.so",
-                "**/libavcodec.so", "**/libmedia3ext.so",
-            ]
-        }
+        // libffmpegJNI.so 随 media3-ffmpeg-decoder AAR 打进 APK (按 abiFilters 裁剪),
+        // 不再排除 jniLibs; IJK 的三个 so 仍由 IjkCore 运行时下载.
         // error_prone_annotations 与 jspecify 均携带该文件, 重复会导致 mergeJavaRes 失败
         resources {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
@@ -140,12 +135,11 @@ dependencies {
     // Transformer: 下载页"转 MP4"按钮, 把本地 m3u8/ts 转封装成单个 mp4 (不重新编码).
     implementation "androidx.media3:media3-transformer:1.11.1"
 
-    // NextLib: media3 的 FFmpeg/dav1d 软解扩展 (Next Player 的库, Maven Central 预编译).
-    // 版本号格式 = media3版本-nextlib版本, 必须与上面的 media3 版本一致.
-    // 提供: FFmpeg 视频 (H.264/H.265/VP8/VP9) + dav1d AV1 软解渲染器,
-    //       FFmpeg 音频 (AC3/EAC3/DTS/TrueHD/FLAC/ALAC 等) 渲染器.
-    // 注意: GPL-3.0 许可. 这里只用它的 Java 代码, so 由 SoftDecoder 下载; 升级版本要一起更新.
-    implementation "io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.17.0"
+    // Jellyfin 的 Media3 FFmpeg 音频软解扩展: 自带 libffmpegJNI.so (4 个 ABI),
+    // 仅提供音频软解 (AC3/EAC3/DTS/TrueHD/MLP/FLAC/ALAC 等), 不含视频软解.
+    // 由 DecoderController 显式注册 FfmpegAudioRenderer, 硬解不支持时自动回落.
+    // 注意: GPL-3.0 许可; 传递依赖的 media3 1.9.0 会被上面直接依赖的 1.11.1 覆盖.
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1"
 
     implementation "androidx.collection:collection:1.4.0"
 

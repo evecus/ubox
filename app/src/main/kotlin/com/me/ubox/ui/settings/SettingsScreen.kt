@@ -82,7 +82,6 @@ import com.me.ubox.danmaku.DanmakuManager
 import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.engine.EngineClient
 import com.me.ubox.player.IjkCore
-import com.me.ubox.player.SoftDecoder
 import com.me.ubox.ui.AppShell
 import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.SectionHeader
@@ -167,8 +166,6 @@ fun SettingsScreen() {
     val hasWallpaper = com.me.ubox.ui.theme.LocalUboxWallpaper.current != null
     val vodDecoder by com.me.ubox.player.DecoderPrefs.vodMode.collectAsStateWithLifecycle()
     val liveDecoder by com.me.ubox.player.DecoderPrefs.liveMode.collectAsStateWithLifecycle()
-    val softState by SoftDecoder.state.collectAsStateWithLifecycle()
-    val softError by SoftDecoder.lastError.collectAsStateWithLifecycle()
     val ijkState by IjkCore.state.collectAsStateWithLifecycle()
     val ijkError by IjkCore.lastError.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
@@ -592,25 +589,6 @@ fun SettingsScreen() {
             modifier = Modifier.clickableSetting { decoderPicker = true },
         )
         ListItem(
-            headlineContent = { Text("软解组件") },
-            supportingContent = {
-                Text(
-                    when (softState) {
-                        SoftDecoder.State.MISSING -> "未下载, 点击下载"
-                        SoftDecoder.State.DOWNLOADING -> "下载中…"
-                        SoftDecoder.State.READY -> "已就绪"
-                        SoftDecoder.State.FAILED ->
-                            if (softError.isNullOrBlank()) "下载或加载失败, 点击重试"
-                            else "下载或加载失败: $softError, 点击重试"
-                        SoftDecoder.State.UNSUPPORTED -> "当前设备架构不支持"
-                    },
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.clickableSetting { SoftDecoder.ensure() },
-        )
-        ListItem(
             headlineContent = { Text("IJK 组件") },
             supportingContent = {
                 Text(
@@ -1006,7 +984,7 @@ fun SettingsScreen() {
         )
     }
     decoderPicker?.let { live ->
-        // 五档 (自动/EXO硬/IJK硬/IJK软/EXO软): IJK 两档仅在 IJK 组件就绪后出现
+        // 四档 (自动/EXO硬/IJK硬/IJK软): IJK 两档仅在 IJK 组件就绪后出现; 音频软解始终内置
         val options = com.me.ubox.player.DecoderPrefs.options()
         val selected = if (live) liveDecoder else vodDecoder
         SinglePickSheet(
