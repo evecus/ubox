@@ -50,7 +50,7 @@ class UBoxApplication : Application() {
         ApiSourceStore.load()
         CastPrefs.load()
         LiveStore.init()
-        // libffmpegJNI.so 随 APK 打包, 无需下载; IJK 的 so 仍在后台下载/加载.
-        IjkCore.ensure()
+        // libffmpegJNI.so 随 APK 打包; IJK 的 so 首次需手动下载, 已下载的在启动时自动加载.
+        IjkCore.restore()
     }
 }

@@ -26,8 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * 四档 (已移除 EXO 软解):
  *   auto   自动 (默认): 按 EXO硬解 → IJK硬解 → IJK软解 依次尝试 (见 [DecoderEngine]);
  *   exo_hw EXO硬解: 只用硬件 MediaCodec;
- *   ijk_hw IJK硬解: ijkplayer + MediaCodec ([IjkEngine], 需 [IjkCore] 组件);
- *   ijk_sw IJK软解: ijkplayer + 内置 FFmpeg ([IjkEngine], 需 [IjkCore] 组件).
+ *   ijk_hw IJK硬解: ijkplayer + MediaCodec ([IjkEngine], 需在设置页手动下载 [IjkCore]);
+ *   ijk_sw IJK软解: ijkplayer + 内置 FFmpeg ([IjkEngine], 需在设置页手动下载 [IjkCore]).
  *
  * 手动指定某一档时不自动切换解码方式.
  * IJK 两档只在 [IjkCore] 就绪后出现在设置列表里 ([options] 过滤).
@@ -86,6 +86,12 @@ object DecoderPrefs {
         val v = normalize(value)
         (if (live) _liveMode else _vodMode).value = v
         Ctx.prefs.edit().putString(if (live) KEY_LIVE else KEY_VOD, v).apply()
+    }
+
+    /** 清除 IJK 组件后: 点播/直播都回退到 EXO 硬解并持久化. */
+    fun fallbackToExoHw() {
+        setMode(live = false, EXO_HW)
+        setMode(live = true, EXO_HW)
     }
 
     fun label(value: String): String = when (value) {

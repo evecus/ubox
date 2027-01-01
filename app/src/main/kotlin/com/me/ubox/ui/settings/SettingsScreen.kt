@@ -588,6 +588,7 @@ fun SettingsScreen() {
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { decoderPicker = true },
         )
+        val ijkCached = IjkCore.cached
         ListItem(
             headlineContent = { Text("IJK 组件") },
             supportingContent = {
@@ -595,7 +596,8 @@ fun SettingsScreen() {
                     when (ijkState) {
                         IjkCore.State.MISSING -> "未下载, 点击下载 (IJK 硬解/软解需要)"
                         IjkCore.State.DOWNLOADING -> "下载中…"
-                        IjkCore.State.READY -> "已就绪"
+                        IjkCore.State.LOADING -> "加载中…"
+                        IjkCore.State.READY -> "已就绪 · 下次启动自动加载"
                         IjkCore.State.FAILED ->
                             if (ijkError.isNullOrBlank()) "下载或加载失败, 点击重试"
                             else "下载或加载失败: $ijkError, 点击重试"
@@ -604,8 +606,21 @@ fun SettingsScreen() {
                 )
             },
             leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
+            trailingContent = {
+                if (ijkCached && ijkState != IjkCore.State.DOWNLOADING) {
+                    TextButton(onClick = {
+                        IjkCore.clear()
+                        AppSnackbar.show("已清除 IJK 组件, 解码方式已回退到 EXO 硬解")
+                    }) { Text("清除") }
+                }
+            },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.clickableSetting { IjkCore.ensure() },
+            // 已缓存时整行不可点, 避免点「清除」冒泡触发重新下载; 未缓存时点击才下载.
+            modifier = if (ijkCached || ijkState == IjkCore.State.DOWNLOADING || ijkState == IjkCore.State.LOADING) {
+                Modifier
+            } else {
+                Modifier.clickableSetting { IjkCore.ensure() }
+            },
         )
         SwitchRow(
             title = "播放失败自动换线路",

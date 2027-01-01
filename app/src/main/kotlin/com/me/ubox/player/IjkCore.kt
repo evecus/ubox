@@ -17,11 +17,15 @@ import tv.danmaku.ijk.media.player.IjkLibLoader
 import tv.danmaku.ijk.media.player.IjkMediaPlayer
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 
 /**
- * IJK 播放内核组件 (libijkffmpeg / libijksdl / libijkplayer): 不打进 APK,
- * 启动后在后台下载、校验并加载.
+ * IJK 播放内核组件 (libijkffmpeg / libijksdl / libijkplayer): 不打进 APK.
+ *
+ * 首次需用户在设置页「IJK 组件」手动点击下载; 下载校验后存到 noBackupFilesDir,
+ * 之后每次启动由 [restore] 从本地自动加载 (不联网). 用户点「清除」后删掉本地 so,
+ * 不再自动下载/加载, 并把点播/直播解码方式回退到 EXO 硬解.
  *
  * so 来源于 NovaTV 的 player 模块 jniLibs (zip 内 libijkplayer.so 与 NovaTV 的
  * libplayer.so 是同一二进制); zip 里另有 libxl_stat.so (迅雷 p2p 统计库),
@@ -34,7 +38,7 @@ import java.util.zip.ZipInputStream
  */
 object IjkCore {
 
-    enum class State { MISSING, DOWNLOADING, READY, FAILED, UNSUPPORTED }
+    enum class State { MISSING, DOWNLOADING, LOADING, READY, FAILED, UNSUPPORTED }
 
     private const val TAG = "IjkCore"
 
@@ -62,42 +66,89 @@ object IjkCore {
 
     val ready: Boolean get() = _state.value == State.READY
 
+    /** 递增代数: 清理时作废进行中的下载/加载协程, 避免清完之后又变成 READY. */
+    private val generation = AtomicInteger(0)
+
+    /** 本地是否保存了完整的三个 so (与进程内是否已加载无关). */
+    val cached: Boolean
+        get() = libDir()?.let { dir -> LIBS.all { File(dir, it).isFile } } == true
+
     /** 当前 **进程** 的架构 (64 位芯片 + 32 位系统的盒子要用 v7a). */
     private fun abi(): String? {
         val abis = if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS
         return abis.firstOrNull()?.takeIf { it in SHA256 }
     }
 
-    /** 本地有就加载, 没有就下载后加载. 主线程调用; 进行中或已就绪时忽略. */
+    private fun libDir(): File? =
+        abi()?.let { File(File(Ctx.app.noBackupFilesDir, "ijkplayer"), it) }
+
+    /** 启动恢复: 本地已有完整 so 时自动加载, 否则保持 MISSING, 绝不主动下载. */
+    fun restore() {
+        if (_state.value == State.READY || _state.value == State.DOWNLOADING || _state.value == State.LOADING) return
+        val dir = libDir()
+        if (dir == null) {
+            _state.value = State.UNSUPPORTED
+            return
+        }
+        if (!LIBS.all { File(dir, it).isFile }) {
+            _state.value = State.MISSING
+            return
+        }
+        val gen = generation.get()
+        _state.value = State.LOADING
+        scope.launch {
+            try {
+                load(dir)
+                if (gen != generation.get()) return@launch
+                _state.value = State.READY
+            } catch (e: Throwable) {
+                if (gen != generation.get()) return@launch
+                Log.w(TAG, "ijk player restore failed", e)
+                _lastError.value = e.message ?: e.javaClass.simpleName
+                _state.value = State.FAILED
+            }
+        }
+    }
+
+    /** 手动下载并加载. 主线程调用; 进行中或已就绪时忽略. */
     fun ensure() {
-        if (_state.value == State.READY || _state.value == State.DOWNLOADING) return
+        if (_state.value == State.READY || _state.value == State.DOWNLOADING || _state.value == State.LOADING) return
         val abi = abi()
         if (abi == null) {
             _state.value = State.UNSUPPORTED
             return
         }
-        _state.value = State.DOWNLOADING
+        val dir = File(File(Ctx.app.noBackupFilesDir, "ijkplayer"), abi)
+        val cached = LIBS.all { File(dir, it).isFile }
+        val gen = generation.get()
+        _state.value = if (cached) State.LOADING else State.DOWNLOADING
         _lastError.value = null
         scope.launch {
             try {
-                // noBackupFilesDir: so 不进系统备份; 必须是内部存储, SD 卡上的 so 无法加载.
-                val root = File(Ctx.app.noBackupFilesDir, "ijkplayer")
-                val dir = File(root, abi)
-                val cached = LIBS.all { File(dir, it).isFile }
-                if (!cached) {
-                    install(download(abi), dir)
-                }
+                if (!cached) install(download(abi), dir)
+                if (gen != generation.get()) return@launch
                 load(dir)
+                if (gen != generation.get()) return@launch
                 _state.value = State.READY
                 _lastError.value = null
                 if (!cached) AppSnackbar.show("IJK 组件下载并加载成功")
             } catch (e: Throwable) {
                 // UnsatisfiedLinkError 是 Error, 所以捕获 Throwable.
+                if (gen != generation.get()) return@launch
                 Log.w(TAG, "ijk player unavailable", e)
                 _lastError.value = e.message ?: e.javaClass.simpleName
                 _state.value = State.FAILED
             }
         }
+    }
+
+    /** 手动清理已下载的 so: 之后不再自动下载/加载, 解码方式回退到 EXO 硬解. */
+    fun clear() {
+        generation.incrementAndGet()
+        _state.value = State.MISSING
+        _lastError.value = null
+        runCatching { File(Ctx.app.noBackupFilesDir, "ijkplayer").deleteRecursively() }
+        DecoderPrefs.fallbackToExoHw()
     }
 
     /** 下载失败: 携带每个源的具体原因, 设置页原样显示. */
