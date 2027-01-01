@@ -293,6 +293,22 @@ class IjkMediaPlayer : AbstractMediaPlayer {
         native_finalize()
     }
 
+    // ---------------- 实例级 native 方法 (JNI 第二参数是 this) ----------------
+
+    /**
+     * fork 的 native 按 (env, this) 实现 (读 this.mNativeMediaPlayer 判断是否已释放),
+     * 必须是实例方法且不能放进 companion (否则会注册到 Companion 对象上).
+     */
+    private external fun native_finalize()
+
+    /**
+     * 这个 fork 的 native 按 (env, this, weakThis) 三参实现——内部对 this 做
+     * GetLongField/SetLongField(mNativeMediaPlayer). 必须声明为实例方法:
+     * 声明成 static 会让第二个参数变成 jclass, native 在 Class 对象上做字段读写,
+     * 新版 ART 下读到垃圾指针直接 SIGSEGV (NovaTV 原版同样是实例方法).
+     */
+    private external fun native_setup(ijkMediaPlayerThis: Any?)
+
     // ---------------- 事件分发 ----------------
 
     private class EventHandler(mp: IjkMediaPlayer, looper: Looper) : Handler(looper) {
@@ -694,12 +710,6 @@ class IjkMediaPlayer : AbstractMediaPlayer {
 
         @JvmStatic
         private external fun native_init()
-
-        @JvmStatic
-        private external fun native_setup(ijkMediaPlayerThis: Any?)
-
-        @JvmStatic
-        private external fun native_finalize()
 
         @JvmStatic
         external fun native_profileBegin(libName: String)
