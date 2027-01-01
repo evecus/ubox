@@ -43,6 +43,15 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
     private var lastH = 0
     private var lastSar = 1f
 
+    /** 最近一次 open 的请求 (Surface 重建时带着当前进度重新 prepare 用). */
+    private var lastRequest: PlayRequest? = null
+
+    /** 当前内核 prepare 时绑定的 Surface (ijk 硬解 MediaCodec 无法事后换输出). */
+    private var configuredSurface: Surface? = null
+
+    /** Surface 重建后重新 prepare 的续播位置 (-1 = 从头). */
+    private var pendingResumeMs = -1L
+
     override var listener: PlayerListener? = null
 
     override val isPlaying: Boolean
@@ -80,6 +89,7 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         player?.release()
         val mp = IjkMediaPlayer()
         player = mp
+        configuredSurface = surface
 
         IjkMediaPlayer.native_setLogLevel(IjkMediaPlayer.IJK_LOG_SILENT)
         applyOptions(mp)
@@ -184,8 +194,12 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
 
     private fun onPrepared() {
         ready = true
+        val resume = pendingResumeMs
+        pendingResumeMs = -1L
         listener?.onBuffering(false)
         listener?.onReady()
+        // Surface 重建路径: 跳回切换前的进度
+        if (resume > 0) safe { player?.seekTo(resume) }
         // start-on-prepared=1 时 ijk 起播即自动 start: 用户没要求播就立刻压回暂停
         if (playRequested && !background) {
             safe { player?.start() }
@@ -242,8 +256,44 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
     // ---------------- PlayerEngine ----------------
 
     override fun setSurface(surface: Surface?) {
+        if (surface == null) {
+            // 全屏切换时旧视图的 detach 回调可能晚于新 Surface 的挂载到达,
+            // 此时置空会毁掉刚重建好的内核输出; 硬解下 MediaCodec 绑定 prepare 时的
+            // 窗口, 置空本就没有意义, 故硬解不向内核传 null (前台恢复/切换时重新 prepare).
+            this.surface = null
+            if (!hw) safe { player?.setSurface(null) }
+            return
+        }
         this.surface = surface
-        safe { player?.setSurface(surface) }
+        val mp = player ?: return
+        // 硬解的 MediaCodec 在 prepare 时绑定输出 Surface, 事后无法切换:
+        // Surface 重建 (全屏↔小屏 / 页面重建 / 后台恢复) 时带着当前进度重新 prepare
+        // (对照 doikki VideoView 的 Surface 重建模型). 软解 vout 可随时换 Surface, 无需重建.
+        if (hw && ready && surface !== configuredSurface) {
+            reprepareOnNewSurface()
+            return
+        }
+        safe { mp.setSurface(surface) }
+    }
+
+    /** Surface 变了, 按当前进度重建内核. */
+    private fun reprepareOnNewSurface() {
+        val request = lastRequest ?: return
+        val pos = try {
+            player?.getCurrentPosition()?.coerceAtLeast(0L) ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+        val resumePlay = playRequested
+        // rebuild() 内部会用新 Surface 创建内核 (configuredSurface 同步更新)
+        rebuild()
+        val mp = player ?: return
+        applyStreamOptions(mp, request.url)
+        applyHeaders(mp, request.headers)
+        safe { mp.setDataSource(request.url) }
+        pendingResumeMs = if (pos > 0) pos else -1L
+        safe { mp.prepareAsync() }
+        if (resumePlay) play()
     }
 
     override fun open(request: PlayRequest) {
@@ -253,6 +303,8 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         lastW = 0
         lastH = 0
         lastSar = 1f
+        lastRequest = request
+        pendingResumeMs = -1L
         // 重建内核: option 只在 prepare 前生效
         rebuild()
         val mp = player ?: return
@@ -296,6 +348,9 @@ class IjkEngine(private val live: Boolean = false) : PlayerEngine {
         safe { player?.release() }
         player = null
         ready = false
+        lastRequest = null
+        configuredSurface = null
+        pendingResumeMs = -1L
     }
 
     override fun describe(): String = "IJK · " + if (hw) "硬解" else "软解"

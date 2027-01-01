@@ -1,4 +1,4 @@
-name: build universal
+name: release ci
 
 on:
   workflow_dispatch:

@@ -1,4 +1,4 @@
-name: test
+name: debug ci
 
 on:
   workflow_dispatch:
