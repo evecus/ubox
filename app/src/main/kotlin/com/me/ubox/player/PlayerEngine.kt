@@ -1,11 +1,7 @@
 package com.me.ubox.player
 
 import android.view.Surface
-import com.me.ubox.data.Ctx
 import com.me.ubox.ui.AppSnackbar
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 一次播放请求 (点播/直播共用): 地址 + 请求头 + 显式类型 + 起始位置 + 是否直播.
@@ -105,60 +101,14 @@ object PlayerEngines {
     const val ERROR_NO_DECODER = -1000
 
     /**
-     * 创建内核. 按 [PlayerPrefs] 选择 ExoPlayer / mpv;
-     * mpv 组件 ([MpvDecoder]) 未就绪时回退 ExoPlayer 并提示 (组件需在设置页手动下载).
+     * 创建内核, 按解码方式设置 (EXO硬/EXO软/IJK硬/IJK软) 分派.
+     * IJK 两档需要 [IjkCore] 组件; 未就绪时回退 ExoPlayer 并提示 (设置项本身已过滤, 这里只兜底).
      */
     fun create(live: Boolean = false): PlayerEngine {
-        if (PlayerPrefs.current == PlayerPrefs.MPV && MpvDecoder.ready) return MpvEngine(live)
-        if (PlayerPrefs.current == PlayerPrefs.MPV) AppSnackbar.show("mpv 组件未就绪, 使用 ExoPlayer 播放")
+        if (DecoderPrefs.isIjk()) {
+            if (IjkCore.ready) return IjkEngine(live)
+            AppSnackbar.show("IJK 组件未就绪, 暂用 ExoPlayer 播放")
+        }
         return ExoEngine(live)
-    }
-}
-
-/**
- * 播放内核选择 (设置页 → 播放 → 播放内核), 点播/直播/投屏共用.
- *
- *   exo  ExoPlayer (media3): 默认. 解码方式见 [DecoderPrefs], FFmpeg 软解兜底.
- *   mpv  libmpv (mpv-android 构建): 全能内核, 格式兼容性最好;
- *        需先在设置页手动下载"mpv 组件". 进程内单会话 (libplayer.so 全局单句柄),
- *        点播/直播共享一个实例, 切页后需重新触发播放.
- *
- * 切换后对已创建的引擎不生效 (引擎在进入页面时创建一次), 重新进入点播/直播页生效.
- */
-object PlayerPrefs {
-
-    const val EXO = "exo"
-    const val MPV = "mpv"
-
-    private const val KEY = "player_kernel"
-
-    /** 设置页选项顺序 (ExoPlayer / mpv). */
-    private val ORDER = listOf(EXO, MPV)
-
-    private val _mode by lazy { MutableStateFlow(normalize(Ctx.prefs.getString(KEY, EXO))) }
-
-    /** 当前内核 (设置页观察). */
-    val mode: StateFlow<String> get() = _mode.asStateFlow()
-
-    val current: String get() = _mode.value
-
-    /** 全部可选项 (设置页单选列表). */
-    fun options(): List<String> = ORDER
-
-    fun label(value: String): String = if (value == MPV) "mpv" else "ExoPlayer"
-
-    /** 一句话说明 (设置页列表副标题). */
-    fun description(value: String): String = if (value == MPV) {
-        "libmpv 全能内核, 需先下载组件"
-    } else {
-        "media3 内核, FFmpeg 软解兜底"
-    }
-
-    private fun normalize(value: String?): String = if (value in ORDER) value!! else EXO
-
-    fun setMode(value: String) {
-        val v = normalize(value)
-        _mode.value = v
-        Ctx.prefs.edit().putString(KEY, v).apply()
     }
 }

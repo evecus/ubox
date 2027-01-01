@@ -80,8 +80,8 @@ import com.me.ubox.danmaku.DanmakuApi
 import com.me.ubox.danmaku.DanmakuManager
 import com.me.ubox.danmaku.DanmuSettings
 import com.me.ubox.engine.EngineClient
+import com.me.ubox.player.IjkCore
 import com.me.ubox.player.SoftDecoder
-import com.me.ubox.player.MpvDecoder
 import com.me.ubox.ui.AppShell
 import com.me.ubox.ui.AppSnackbar
 import com.me.ubox.ui.components.SectionHeader
@@ -162,13 +162,10 @@ fun SettingsScreen() {
     var showThemePicker by remember { mutableStateOf(false) }
     val themeMode by ThemePrefs.mode.collectAsStateWithLifecycle()
     var showDecoderPicker by remember { mutableStateOf(false) }
-    var showKernelPicker by remember { mutableStateOf(false) }
     val hasWallpaper = com.me.ubox.ui.theme.LocalUboxWallpaper.current != null
     val decoderMode by com.me.ubox.player.DecoderPrefs.mode.collectAsStateWithLifecycle()
-    val kernel by com.me.ubox.player.PlayerPrefs.mode.collectAsStateWithLifecycle()
     val softState by SoftDecoder.state.collectAsStateWithLifecycle()
-    val mpvState by MpvDecoder.state.collectAsStateWithLifecycle()
-    val mpvError by MpvDecoder.error.collectAsStateWithLifecycle()
+    val ijkState by IjkCore.state.collectAsStateWithLifecycle()
     val autoSwitchLine by VodPrefs.autoSwitchLine.collectAsStateWithLifecycle()
     var showDanmuSetting by remember { mutableStateOf(false) }
     var showDanmuApi by remember { mutableStateOf(false) }
@@ -303,7 +300,7 @@ fun SettingsScreen() {
     }
 
     val anyDialog = showSiteFilter || showHomeRecPicker || showTvModePicker ||
-        showThemePicker || showDecoderPicker || showKernelPicker || showDanmuSetting || showDanmuApi ||
+        showThemePicker || showDecoderPicker || showDanmuSetting || showDanmuApi ||
         showEngineLog || showVodDialog || showLiveDialog || showVodLives || historyKind != null
 
     // TV 设置页的返回键: 有弹层先收弹层, 否则回首页.
@@ -317,7 +314,6 @@ fun SettingsScreen() {
                 showTvModePicker = false
                 showThemePicker = false
                 showDecoderPicker = false
-                showKernelPicker = false
                 showDanmuSetting = false
                 showDanmuApi = false
                 showEngineLog = false
@@ -570,34 +566,6 @@ fun SettingsScreen() {
         SectionHeader("播放")
         Spacer(Modifier.height(6.dp))
         ListItem(
-            headlineContent = { Text("播放内核") },
-            supportingContent = {
-                Text(com.me.ubox.player.PlayerPrefs.label(kernel))
-            },
-            leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
-            trailingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.clickableSetting { showKernelPicker = true },
-        )
-        ListItem(
-            headlineContent = { Text("mpv 组件") },
-            supportingContent = {
-                Text(
-                    when (mpvState) {
-                        MpvDecoder.State.MISSING -> "未下载 (约 30MB), 点击下载"
-                        MpvDecoder.State.DOWNLOADING -> "下载中…"
-                        MpvDecoder.State.READY -> "已就绪"
-                        MpvDecoder.State.FAILED ->
-                            "下载或加载失败: ${mpvError ?: "原因未知"}, 点击重试"
-                        MpvDecoder.State.UNSUPPORTED -> "当前设备架构不支持"
-                    },
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.clickableSetting { MpvDecoder.ensure() },
-        )
-        ListItem(
             headlineContent = { Text("解码方式") },
             supportingContent = {
                 Text(com.me.ubox.player.DecoderPrefs.label(decoderMode))
@@ -623,6 +591,23 @@ fun SettingsScreen() {
             leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.clickableSetting { SoftDecoder.ensure() },
+        )
+        ListItem(
+            headlineContent = { Text("IJK 组件") },
+            supportingContent = {
+                Text(
+                    when (ijkState) {
+                        IjkCore.State.MISSING -> "未下载, 点击下载 (IJK 硬解/软解需要)"
+                        IjkCore.State.DOWNLOADING -> "下载中…"
+                        IjkCore.State.READY -> "已就绪"
+                        IjkCore.State.FAILED -> "下载或加载失败, 点击重试"
+                        IjkCore.State.UNSUPPORTED -> "当前设备架构不支持"
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Memory, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.clickableSetting { IjkCore.ensure() },
         )
         SwitchRow(
             title = "播放失败自动换线路",
@@ -993,7 +978,7 @@ fun SettingsScreen() {
         )
     }
     if (showDecoderPicker) {
-        // ExoPlayer 三项 (自动 / 硬解 / 软解)
+        // 四档 (EXO硬/EXO软/IJK硬/IJK软): IJK 两档仅在 IJK 组件就绪后出现
         val options = com.me.ubox.player.DecoderPrefs.options()
         SinglePickSheet(
             title = "解码方式",
@@ -1007,23 +992,6 @@ fun SettingsScreen() {
                 com.me.ubox.player.DecoderPrefs.setMode(picked)
             },
             onDismiss = { showDecoderPicker = false },
-        )
-    }
-    if (showKernelPicker) {
-        // 播放内核 (ExoPlayer / mpv)
-        val options = com.me.ubox.player.PlayerPrefs.options()
-        SinglePickSheet(
-            title = "播放内核",
-            items = options,
-            labelOf = { com.me.ubox.player.PlayerPrefs.label(it) },
-            subtitleOf = { com.me.ubox.player.PlayerPrefs.description(it) },
-            current = kernel,
-            isSelected = { it == kernel },
-            onPick = { picked ->
-                showKernelPicker = false
-                com.me.ubox.player.PlayerPrefs.setMode(picked)
-            },
-            onDismiss = { showKernelPicker = false },
         )
     }
     if (showDanmuSetting) {

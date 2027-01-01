@@ -77,7 +77,7 @@ class LiveViewModel : ViewModel() {
 
     // ---- 播放器 ----
     /**
-     * 播放内核: ExoPlayer (PlayerEngines.create), 上层只依赖 [PlayerEngine] 接口.
+     * 播放内核由 PlayerEngines.create 按 EXO/IJK 四档设置分派, 上层只依赖 [PlayerEngine] 接口.
      * 直播协议覆盖: HLS (hls 模块), FLV/TS (FlvExtractor/TsExtractor), RTMP (rtmp 数据源).
      * 解码方式在设置页改动后, 下次 open (换台/换源/重进页面) 生效.
      */

@@ -116,7 +116,7 @@ class VodViewModel(
     // ---------------------------------------------------------------- 播放器
 
     /**
-     * 播放内核: ExoPlayer (PlayerEngines.create), 上层只依赖 [PlayerEngine] 接口.
+     * 播放内核由 PlayerEngines.create 按 EXO/IJK 四档设置分派, 上层只依赖 [PlayerEngine] 接口.
      * 解码方式在设置页改动后, 下次 open (换集/换源/重进页面) 生效.
      */
     private var engine: PlayerEngine = PlayerEngines.create()
@@ -917,9 +917,6 @@ class VodViewModel(
     }
 
     private fun saveProgress(posMs: Int, durMs: Int) {
-        // duration 未知 (直播流 / mpv 判定的滑动窗口伪直播): 位置是窗口相对值, 无续播意义,
-        // 且把累计值写进历史会导致下次打开带着错误的起播位置.
-        if (durMs <= 0) return
         val s = site ?: return
         val ep = epName()
         WatchProgress.save(s.key, vodId, title, ep, posMs, durMs)

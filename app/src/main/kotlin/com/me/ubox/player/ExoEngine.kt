@@ -13,7 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer
 /**
  * ExoPlayer (media3) 内核.
  *
- * 解码器过滤与"自动"模式的硬 → 软回退由 [DecoderController] 负责 (见 DecoderMode.kt),
+ * 解码器过滤 (EXO硬解/EXO软解) 由 [DecoderController] 负责 (见 DecoderMode.kt),
  * 本类只做 内核事件 → [PlayerListener] 的翻译, 让上层与内核无关.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -58,12 +58,6 @@ class ExoEngine(private val live: Boolean = false) : PlayerEngine {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            // 自动模式: 解码器相关错误 → 逐级降级重试 (软 MediaCodec → FFmpeg), 不算失败.
-            if (decoder.onPlayerError(exo, error)) {
-                ready = false
-                if (background) exo.pause()
-                return
-            }
             // 直播卡顿后落到了播放列表窗口之外: 跳回最新位置即可, 不必换线路.
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
                 behindWindowCount < 3

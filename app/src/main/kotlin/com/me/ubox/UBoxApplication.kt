@@ -13,7 +13,7 @@ import com.me.ubox.data.ThemePrefs
 import com.me.ubox.data.Wallpaper
 import com.me.ubox.data.live.LiveStore
 import com.me.ubox.danmaku.DanmuSettings
-import com.me.ubox.player.MpvDecoder
+import com.me.ubox.player.IjkCore
 import com.me.ubox.player.SoftDecoder
 import com.whl.quickjs.android.QuickJSLoader
 
@@ -48,10 +48,8 @@ class UBoxApplication : Application() {
         ApiSourceStore.load()
         CastPrefs.load()
         LiveStore.init()
-        // 软解 so 不在 APK 里: 后台下载/加载.
+        // 软解/IJK 的 so 都不在 APK 里: 后台下载/加载.
         SoftDecoder.ensure()
-        // mpv 组件: 下载永远手动 (设置页); 已下载过的本地副本后台自动加载,
-        // 否则每次启动都要去设置页点一下才能用 mpv 内核.
-        MpvDecoder.loadCached()
+        IjkCore.ensure()
     }
 }
